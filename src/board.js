@@ -1,5 +1,10 @@
-export const SITE = "https://startup-job-board.daniel-c52.workers.dev";
-export const UA = "StartboardUSA/1.0 (USA job board; official feeds + attribution; https://startup-job-board.daniel-c52.workers.dev)";
+export const SITE = "https://startupjobsusa.com";
+export const CANONICAL_HOST = "startupjobsusa.com";
+export const REDIRECT_HOSTS = new Set([
+  "www.startupjobsusa.com",
+  "startup-job-board.daniel-c52.workers.dev",
+]);
+export const UA = "StartboardUSA/1.0 (USA job board; official feeds + attribution; https://startupjobsusa.com)";
 
 export const MAX_ARCHIVE = 8000;
 export const MAX_PER_COMPANY = 1000;

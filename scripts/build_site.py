@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path("/workspace/startup-job-board")
 ORIGINAL = ROOT / "original" / "startboard-index.html"
 PUBLIC = ROOT / "public"
-LIVE_URL = "https://startup-job-board.daniel-c52.workers.dev"
+LIVE_URL = "https://startupjobsusa.com"
 
 UA = "StartboardUSA/1.0 (job board; public ATS feeds; contact: daniel@drvstaffing.com)"
 

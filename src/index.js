@@ -1,5 +1,5 @@
 import {
-  SITE, UA, CORE_FEEDS, AGGREGATORS, CORE_NAMES,
+  SITE, UA, REDIRECT_HOSTS, CORE_FEEDS, AGGREGATORS, CORE_NAMES,
   CYCLE_MS, LOCK_MS, MAX_SCAN, MAX_LIVE_PER_SOURCE, MAX_SNAPSHOT,
   SNAPSHOT_CAP_CORE, SNAPSHOT_CAP_SMALL, SNAPSHOT_CAP_AGG, TICK_COMPANIES,
   atsUrl, parseAts, countAtsRaw, extractSlimJobs, extractRssItems,
@@ -557,6 +557,16 @@ export default {
   async fetch(request, env, ctx) {
     try {
       const url = new URL(request.url);
+      const host = url.hostname.toLowerCase();
+      if (REDIRECT_HOSTS.has(host)) {
+        return new Response(null, {
+          status: 301,
+          headers: {
+            location: SITE + url.pathname + url.search,
+            "cache-control": "public, max-age=3600",
+          },
+        });
+      }
       const path = url.pathname;
       if (path === "/snapshot.json" || path === "/jobs.json" || path === "/sitemap.xml" || path.startsWith("/companies") || path.startsWith("/roles") || path.startsWith("/jobs/") || path === "/sources") {
         const page = await handlePages(request, env);

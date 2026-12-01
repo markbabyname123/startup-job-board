@@ -1,6 +1,6 @@
 # Startboard (USA startup job board)
 
-Live URL: https://startup-job-board.daniel-c52.workers.dev/
+Live URL: https://startupjobsusa.com/
 
 A USA-only board of official startup job postings, including many early-stage companies discovered from Hacker News “Who is hiring” threads and verified on their own ATS boards. The hosted site refreshes itself on a free Cloudflare Worker cron (every 5 minutes, one work unit per run, a full cycle about every 6 hours). It does not depend on Grok Bot or any laptop after deploy.
 
@@ -41,7 +41,7 @@ From a directory that already has a writable `node_modules` (for example `/works
     export HOME=/home/box XDG_CONFIG_HOME=/home/box/.config XDG_CACHE_HOME=/tmp/cache
     wrangler deploy --config /workspace/startup-job-board/wrangler.toml
 
-No custom domain is attached. Do not buy a domain unless Daniel approves one.
+Custom domain: https://startupjobsusa.com/ (Cloudflare Registrar, attached to this Worker). www.startupjobsusa.com and the workers.dev URL 301 to the apex. The workers.dev hostname remains enabled so cron and deploys still work.
 
 ## Local files
 
