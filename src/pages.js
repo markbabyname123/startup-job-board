@@ -201,7 +201,7 @@ export function renderSourcesPage() {
   const body = `<h1>Sources and terms</h1>
     <p class="lede">Startboard only uses official public employer APIs and public feeds whose terms allow reuse with attribution. Every listing links back to the original posting and names its source. USA-only (remote-US counts). No invented roles or salaries.</p>
     <h2>Employer hiring boards</h2>
-    <p>Public job-board APIs from Greenhouse, Ashby, Lever, Workable, and SmartRecruiters. Core companies are fetched every refresh cycle. Additional early-stage boards are discovered from official Hacker News “Who is hiring” threads (Algolia API) when comments include those board URLs, then verified against the official ATS API before jobs are stored.</p>
+    <p>Public job-board APIs from Greenhouse, Ashby, Lever, Workable, SmartRecruiters, Recruitee, BambooHR, Teamtailor, Breezy, Pinpoint, Rippling, and Gem. Core companies are fetched every refresh cycle. Many more early-stage boards are discovered from official Hacker News “Who is hiring” threads (Algolia API) when comments include those board URLs, then verified against the official ATS API before jobs are stored. Listings always link back to the company’s official posting and name the source. Company size or stage is shown only when a source states it (for example a YC batch mentioned in an HN post).</p>
     <h2>Attributed public feeds</h2>
     <ul>
       <li><strong>Hacker News</strong> — official Algolia/Firebase API, monthly “Who is hiring” threads. Listings link to the HN comment.</li>
@@ -212,7 +212,7 @@ export function renderSourcesPage() {
       <li><strong>Jobicy</strong> — public API. Listings preserve the Jobicy URL. Jobs powered by Jobicy.</li>
     </ul>
     <h2>Not used</h2>
-    <p>LinkedIn, Wellfound, Indeed, and Glassdoor are not scraped or reused. Arbeitnow is not used (terms appear to restrict public display, and the board is Germany-focused). The YC directory website is not scraped; early-stage companies are found via official HN threads instead.</p>`;
+    <p>LinkedIn, Wellfound, Indeed, Glassdoor, and Crunchbase are not scraped or reused. Arbeitnow is not used (terms appear to restrict public display, and the board is Germany-focused). The YC directory website and api.ycombinator.com are not fetched (the API’s robots.txt disallows all user-agents). Product Hunt is not used (official API requires a key). SEC Form D filings are public but are not a useful careers-page source here.</p>`;
   return layout({
     title: "Sources and terms — Startboard",
     description: "Official public APIs and feeds used by Startboard, with attribution rules and sources that are not used.",
@@ -238,7 +238,7 @@ export function buildSitemap(openHomeLastmod, companies, jobs) {
     seenCo.add(c.slug);
     add(`/companies/${encodeURIComponent(c.slug)}`, ymd(c.lastmod) || openHomeLastmod, "daily", "0.7");
   }
-  const cap = 5000;
+  const cap = 8000;
   for (const j of (jobs || []).slice(0, cap)) {
     add(`/jobs/${encodeURIComponent(j.companySlug)}/${encodeURIComponent(j.slug)}`, ymd(j.lastSeen || j.lastmod), "weekly", j.status === "open" ? "0.6" : "0.3");
   }

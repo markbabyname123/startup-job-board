@@ -6,7 +6,12 @@ export const MAX_PER_COMPANY = 1000;
 export const RETAIN_DAYS = 365;
 export const MAX_SCAN = 450000;
 export const MAX_LIVE_PER_SOURCE = 60;
-export const MAX_SNAPSHOT = 1000;
+export const MAX_SNAPSHOT = 2500;
+export const SNAPSHOT_CAP_CORE = 25;
+export const SNAPSHOT_CAP_SMALL = 8;
+export const SNAPSHOT_CAP_AGG = 40;
+export const KV_BATCH_SIZE = 40;
+export const TICK_COMPANIES = 10;
 export const CYCLE_MS = 6 * 60 * 60 * 1000;
 export const LOCK_MS = 3 * 60 * 1000;
 
@@ -224,13 +229,20 @@ export function atsUrl(type, token) {
     case "lever": return `https://api.lever.co/v0/postings/${token}?mode=json`;
     case "workable": return `https://apply.workable.com/api/v1/widget/accounts/${token}`;
     case "smartrecruiters": return `https://api.smartrecruiters.com/v1/companies/${token}/postings`;
+    case "recruitee": return `https://${token}.recruitee.com/api/offers/`;
+    case "bamboohr": return `https://${token}.bamboohr.com/careers/list`;
+    case "teamtailor": return `https://${token}.teamtailor.com/jobs.json`;
+    case "breezy": return `https://${token}.breezy.hr/json`;
+    case "pinpoint": return `https://${token}.pinpointhq.com/postings.json`;
+    case "rippling": return `https://api.rippling.com/platform/api/ats/v2/board/${token}/jobs?page=0&pageSize=100`;
+    case "gem": return `https://api.gem.com/job_board/v0/${token}/job_posts/`;
     default: return "";
   }
 }
 
 export function sourceLabel(type, sourceName) {
   if (sourceName) return sourceName;
-  const map = { greenhouse: "Greenhouse", ashby: "Ashby", lever: "Lever", workable: "Workable", smartrecruiters: "SmartRecruiters" };
+  const map = { greenhouse: "Greenhouse", ashby: "Ashby", lever: "Lever", workable: "Workable", smartrecruiters: "SmartRecruiters", recruitee: "Recruitee", bamboohr: "BambooHR", teamtailor: "Teamtailor", breezy: "Breezy", pinpoint: "Pinpoint", rippling: "Rippling", gem: "Gem" };
   return map[type] || type || "Official feed";
 }
 
@@ -396,6 +408,160 @@ function parseSmartRecruiters(company, data, source) {
   return out;
 }
 
+function locParts(city, region, country) {
+  return [city, region, country].filter(Boolean).join(", ");
+}
+
+function parseRecruitee(company, data, source) {
+  const list = (data && (data.offers || data)) || [];
+  const arr = Array.isArray(list) ? list : [];
+  const out = [];
+  for (const r of arr) {
+    if (!r || !r.title) continue;
+    const loc = locText(r.location || locParts(r.city, r.state_code || r.state, r.country_code || r.country));
+    const isRemote = r.remote || r.remote_region || /remote/i.test(loc);
+    if (!isUsJob(loc, r.country_code || r.country || "", isRemote)) continue;
+    const j = normalizeJob({
+      company, title: r.title, location: loc || "United States",
+      applyUrl: r.careers_apply_url || r.careers_url || r.url || "",
+      deptRaw: (r.department && (r.department.name || r.department)) || "",
+      publishedAt: r.published_at || r.created_at, isRemote,
+      source, sourceKind: "ats", desc: r.description || "",
+    });
+    if (j) out.push(j);
+  }
+  return out;
+}
+
+function parseBamboo(company, data, source) {
+  const list = (data && (data.result || data.jobs || data)) || [];
+  const arr = Array.isArray(list) ? list : [];
+  const out = [];
+  const tokenGuess = (source.match(/\((?:BambooHR)\)/) && "") || "";
+  for (const r of arr) {
+    const title = r.jobOpeningName || r.titleName || r.title;
+    if (!title) continue;
+    const loc = locText(r.locationLabel || r.location || locParts(r.city, r.state, r.country));
+    const isRemote = /remote/i.test(String(r.locationType || loc));
+    if (!isUsJob(loc, r.country || "", isRemote)) continue;
+    const id = r.id || r.jobOpeningId || "";
+    const applyUrl = r.jobOpeningShareUrl || r.url || "";
+    const j = normalizeJob({
+      company, title, location: loc || "United States",
+      applyUrl, deptRaw: r.departmentLabel || r.department || "",
+      isRemote, source, sourceKind: "ats", desc: "",
+    });
+    if (j) out.push(j);
+  }
+  return out;
+}
+
+function parseTeamtailor(company, data, source) {
+  const list = (data && (data.items || data.jobs)) || [];
+  const out = [];
+  for (const r of list) {
+    const title = r.title;
+    if (!title) continue;
+    const jp = r._jobposting || r.job_posting || {};
+    const loc = locText((jp.jobLocation && (jp.jobLocation.address && (jp.jobLocation.address.addressLocality || jp.jobLocation.address.addressCountry))) || r.location || "");
+    const isRemote = /remote/i.test(loc + " " + (jp.jobLocationType || ""));
+    if (!isUsJob(loc, "", isRemote)) continue;
+    const j = normalizeJob({
+      company, title, location: loc || "United States",
+      applyUrl: r.url || "",
+      publishedAt: r.date_published || r.published_at,
+      isRemote, source, sourceKind: "ats", desc: r.content_text || r.content_html || "",
+    });
+    if (j) out.push(j);
+  }
+  return out;
+}
+
+function parseBreezy(company, data, source) {
+  const list = Array.isArray(data) ? data : (data && (data.jobs || data.positions)) || [];
+  const out = [];
+  for (const r of list) {
+    const title = r.name || r.title;
+    if (!title) continue;
+    const loc = locText((r.location && (r.location.name || r.location.city || r.location.country)) || r.location);
+    const isRemote = !!(r.location && r.location.is_remote) || /remote/i.test(String(loc));
+    if (!isUsJob(loc, (r.location && r.location.country) || "", isRemote)) continue;
+    const j = normalizeJob({
+      company, title, location: loc || "United States",
+      applyUrl: r.url || r.published_url || "",
+      deptRaw: (r.department && r.department.name) || r.department || r.category || "",
+      publishedAt: r.published_date || r.created_at,
+      isRemote, source, sourceKind: "ats", desc: r.description || "",
+    });
+    if (j) out.push(j);
+  }
+  return out;
+}
+
+function parsePinpoint(company, data, source) {
+  const list = Array.isArray(data) ? data : (data && (data.data || data.postings || data.jobs)) || [];
+  const out = [];
+  for (const r of list) {
+    const title = r.title || r.name;
+    if (!title) continue;
+    const loc = locText(r.location_name || r.location || (r.workplace_type) || "");
+    const isRemote = /remote/i.test(String(r.workplace_type || loc));
+    if (!isUsJob(loc, r.country || "", isRemote)) continue;
+    const j = normalizeJob({
+      company, title, location: loc || "United States",
+      applyUrl: r.url || r.job_url || "",
+      deptRaw: (r.department && r.department.name) || r.department || "",
+      publishedAt: r.created_at || r.published_at,
+      isRemote, workplaceType: r.workplace_type,
+      source, sourceKind: "ats", desc: r.description || "",
+    });
+    if (j) out.push(j);
+  }
+  return out;
+}
+
+function parseRippling(company, data, source) {
+  const list = (data && (data.items || data.jobs || data.data)) || (Array.isArray(data) ? data : []);
+  const out = [];
+  for (const r of list) {
+    const title = r.title || r.name;
+    if (!title) continue;
+    const loc = locText(r.location || r.locations || (r.department && r.department.location) || "");
+    const isRemote = /remote/i.test(String(loc));
+    if (!isUsJob(loc, "", isRemote)) continue;
+    const j = normalizeJob({
+      company, title, location: loc || "United States",
+      applyUrl: r.url || r.jobUrl || r.job_url || "",
+      deptRaw: (r.department && (r.department.name || r.department)) || "",
+      isRemote, source, sourceKind: "ats", desc: r.description || "",
+    });
+    if (j) out.push(j);
+  }
+  return out;
+}
+
+function parseGem(company, data, source) {
+  const list = (data && (data.job_posts || data.jobs || data.results)) || (Array.isArray(data) ? data : []);
+  const out = [];
+  for (const r of list) {
+    const title = r.title || r.name;
+    if (!title) continue;
+    const loc = locText((r.offices && r.offices[0] && r.offices[0].name) || r.location || "");
+    const isRemote = /remote/i.test(String(loc));
+    if (!isUsJob(loc, "", isRemote)) continue;
+    const j = normalizeJob({
+      company, title, location: loc || "United States",
+      applyUrl: r.url || r.job_url || r.apply_url || "",
+      deptRaw: (r.departments && r.departments[0] && r.departments[0].name) || r.department || "",
+      publishedAt: r.first_published || r.published_at || r.updated_at,
+      isRemote, source, sourceKind: "ats", desc: r.content_plain || r.content_html || "",
+    });
+    if (j) out.push(j);
+  }
+  return out;
+}
+
+
 export function parseAts(type, company, data) {
   const source = `${company} (${sourceLabel(type)})`;
   if (type === "greenhouse") return parseGreenhouse(company, data || {}, source);
@@ -403,14 +569,27 @@ export function parseAts(type, company, data) {
   if (type === "lever") return parseLever(company, data, source);
   if (type === "workable") return parseWorkable(company, data || {}, source);
   if (type === "smartrecruiters") return parseSmartRecruiters(company, data || {}, source);
+  if (type === "recruitee") return parseRecruitee(company, data || {}, source);
+  if (type === "bamboohr") return parseBamboo(company, data || {}, source);
+  if (type === "teamtailor") return parseTeamtailor(company, data || {}, source);
+  if (type === "breezy") return parseBreezy(company, data || {}, source);
+  if (type === "pinpoint") return parsePinpoint(company, data || {}, source);
+  if (type === "rippling") return parseRippling(company, data || {}, source);
+  if (type === "gem") return parseGem(company, data || {}, source);
   return [];
 }
 
 export function countAtsRaw(type, data) {
   if (!data) return 0;
-  if (type === "lever") return Array.isArray(data) ? data.length : 0;
+  if (type === "lever" || type === "breezy") return Array.isArray(data) ? data.length : (data.jobs || data.positions || []).length;
   if (type === "workable") return (data.jobs || []).length;
   if (type === "smartrecruiters") return (data.content || data.jobs || []).length;
+  if (type === "recruitee") return (data.offers || (Array.isArray(data) ? data : [])).length;
+  if (type === "bamboohr") return (data.result || data.jobs || (Array.isArray(data) ? data : [])).length;
+  if (type === "teamtailor") return (data.items || data.jobs || []).length;
+  if (type === "pinpoint") return (Array.isArray(data) ? data : (data.data || data.postings || data.jobs || [])).length;
+  if (type === "rippling") return (data.items || data.jobs || data.data || (Array.isArray(data) ? data : [])).length;
+  if (type === "gem") return (data.job_posts || data.jobs || data.results || (Array.isArray(data) ? data : [])).length;
   return (data.jobs || []).length;
 }
 
@@ -705,9 +884,29 @@ const ATS_PATTERNS = [
   { type: "lever", re: /api\.lever\.co\/v0\/postings\/([a-zA-Z0-9_-]+)/gi },
   { type: "workable", re: /apply\.workable\.com\/([a-z0-9-]+)(?:\/|$)/gi },
   { type: "smartrecruiters", re: /jobs\.smartrecruiters\.com\/([a-zA-Z0-9_.-]+)/gi },
+  { type: "recruitee", re: /([a-z0-9-]+)\.recruitee\.com/gi },
+  { type: "bamboohr", re: /([a-z0-9-]+)\.bamboohr\.com/gi },
+  { type: "teamtailor", re: /([a-z0-9-]+)\.teamtailor\.com/gi },
+  { type: "breezy", re: /([a-z0-9-]+)\.breezy\.hr/gi },
+  { type: "pinpoint", re: /([a-z0-9-]+)\.pinpointhq\.com/gi },
+  { type: "rippling", re: /api\.rippling\.com\/platform\/api\/ats\/v[12]\/board\/([a-z0-9-]+)/gi },
+  { type: "gem", re: /(?:jobs\.gem\.com|api\.gem\.com\/job_board\/v0)\/([a-zA-Z0-9_-]+)/gi },
 ];
 
+function decodeEntities(s) {
+  return String(s || "")
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ");
+}
+
 export function extractAtsTokens(text) {
+  text = decodeEntities(text);
   const found = [];
   const seen = new Set();
   for (const { type, re } of ATS_PATTERNS) {
@@ -886,7 +1085,11 @@ export function skippedSources() {
     { name: "Wellfound (AngelList)", reason: "No public reuse feed used here; scraping/login would violate typical terms." },
     { name: "Indeed", reason: "Terms and robots.txt do not allow scraping or unlicensed aggregation." },
     { name: "Glassdoor", reason: "Terms and robots.txt do not allow scraping or unlicensed aggregation." },
-    { name: "YC company directory HTML", reason: "Not used as a scrape target. Early-stage boards are discovered from official HN Who is hiring posts and then read via official ATS APIs." },
+    { name: "YC company directory HTML and api.ycombinator.com", reason: "The directory HTML is not scraped. The official companies API sends robots.txt Disallow: / for all user agents, so it is not fetched." },
+    { name: "yc-oss company dump", reason: "Third-party Algolia dump with no published license, so it is not used as a dataset." },
+    { name: "Crunchbase", reason: "Not scraped; no licensed public reuse feed is used here." },
+    { name: "Product Hunt", reason: "The official API requires an API key and is not used in this free, no-secrets setup." },
+    { name: "SEC Form D / EDGAR", reason: "Public, but filings do not reliably include careers-page or ATS URLs, so they were not used." },
     { name: "Himalayas JSON API (full database)", reason: "The full API is very large. Only the official public RSS (latest 100 jobs), with required attribution, is used." },
   ];
 }

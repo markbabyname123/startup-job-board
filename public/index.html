@@ -1,15 +1,16 @@
 <!doctype html>
 <html lang="en">
 <head>
+<!-- asset-version: 2026-12-01c -->
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <title>Startboard — USA Startup Jobs</title>
-<meta name="description" content="A free USA-focused board of live roles from official startup hiring feeds, including Stripe, OpenAI, Anthropic, Notion, Ramp, and more. Apply on the company's own posting." />
+<meta name="description" content="New and early-stage startup jobs in the USA. Updated daily from official career pages and public feeds. Every Apply link goes to the original posting." />
 <link rel="canonical" href="https://startup-job-board.daniel-c52.workers.dev/" />
 <meta name="robots" content="index,follow" />
 <meta property="og:title" content="Startboard — USA Startup Jobs" />
-<meta property="og:description" content="Live USA roles from official startup hiring feeds. No staffing-agency spam. Apply on the company's own posting." />
+<meta property="og:description" content="New and early-stage startup jobs in the USA. Updated daily, with links to the official postings." />
 <meta property="og:url" content="https://startup-job-board.daniel-c52.workers.dev/" />
 <meta property="og:type" content="website" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d4ed8'/%3E%3Cpath d='M16 6 7 11v10l9 5 9-5V11l-9-5Z' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E" />
@@ -231,12 +232,13 @@
       <a href="#jobs">Browse Jobs</a>
       <a href="#startups">Startups</a>
       <a href="#roles">By Role</a>
-      <a href="#own">Your Site</a>
+      <a href="/companies">Companies</a>
+      <a href="/sources">Sources</a>
     </nav>
     <div class="nav-right">
-      <span class="sync-pill" id="syncPill"><span class="live-dot"></span><span id="syncText">Live snapshot</span></span>
+      <span class="sync-pill" id="syncPill"><span class="live-dot"></span><span id="syncText">Updated daily</span></span>
       <button class="btn btn-ghost btn-hide-sm" id="savedBtnTop" type="button">Saved <span id="savedCountTop">(0)</span></button>
-      <button class="btn btn-primary" type="button" data-open-post>Post a job<span class="hide-sm"> — Free</span></button>
+      <a class="btn btn-primary" href="#jobs">Browse jobs</a>
     </div>
   </div>
 </header>
@@ -245,8 +247,8 @@
   <div class="wrap">
     <!-- HERO -->
     <section class="hero">
-      <h1><span>USA Startup Jobs</span> — build the future, without the noise.</h1>
-      <p class="lede">A USA-focused board of official roles from venture-backed startups. No big-tech reposts, no staffing-agency spam. Every Apply link goes to the company's own posting.</p>
+      <h1><span>New and early-stage startup jobs</span> in the USA</h1>
+      <p class="lede">Official roles from startups hiring in the United States, including remote-US positions. Updated daily. Every Apply link goes to the company's own posting.</p>
       <div class="hero-stats">
         <span><strong id="statJobs">—</strong> open roles</span>
         <span><strong id="statCompanies">—</strong> startups hiring</span>
@@ -316,7 +318,7 @@
         <button class="btn" id="clearBtn" type="button">Clear filters</button>
       </div>
     </div>
-    <p style="margin:0;color:var(--muted);font-size:13.5px">Better than a plain list: salary is never paywalled, featured roles are labelled, and <strong style="color:var(--ink)">Apply</strong> always goes to the startup's real posting — no middleman form.</p>
+    <p style="margin:0;color:var(--muted);font-size:13.5px"><strong style="color:var(--ink)">Apply</strong> always goes to the official posting. Closed roles are kept in a public archive and clearly marked.</p>
 
     <div class="job-list" id="jobList"></div>
     <div class="empty" id="emptyState" hidden>
@@ -340,34 +342,6 @@
       </section>
     </div>
 
-    <!-- OWNERSHIP / STANDALONE -->
-    <section class="own" id="own">
-      <div>
-        <h2>This is your standalone site — not a page trapped inside an app.</h2>
-        <p>This hosted copy refreshes a server snapshot on its own (a free Cloudflare Worker schedule, with no need for anyone to run a laptop or bot). The page also live-syncs official employer feeds in your browser. A crawlable archive keeps closed USA roles, clearly marked, and links back to each official posting. You can still download a standalone HTML file; that file live-syncs in the browser only.</p>
-        <ol>
-          <li>Download the standalone file below.</li>
-          <li>Drop it on <strong>Netlify Drop, Vercel, or Cloudflare Pages</strong> — all free for a single page.</li>
-          <li>Point your domain (e.g. <code class="k">jobs.yourdomain.com</code>) at it. Done — no server to maintain.</li>
-        </ol>
-        <div class="own-actions">
-          <button class="btn" id="downloadBtn" type="button">⬇ Download standalone HTML</button>
-          <button class="btn btn-outline" id="copyDeployBtn" type="button">Copy deploy checklist</button>
-          <button class="btn btn-outline" data-open-post type="button">Post a job — free</button>
-        </div>
-        <p style="font-size:12.5px;margin-top:12px">On this hosted site, a Cloudflare cron refreshes official employer boards and attributed public feeds into a stored snapshot (and an archive of closed roles). The page also re-checks core employer feeds in your browser. The downloaded standalone file has no server: it only live-syncs in the visitor's browser.</p>
-      </div>
-      <div>
-        <div class="own-card">
-          <h3>How auto-update works here</h3>
-          <p><strong style="color:var(--bg)">1. Server snapshot</strong> — a free Cloudflare schedule refetches official Greenhouse, Ashby, and other allowed public feeds, including smaller startups found in HN “Who is hiring” threads, and stores a USA-only snapshot plus a closed-job archive.<br><br><strong style="color:var(--bg)">2. On open</strong> — this page loads that snapshot first, then live-checks core employer boards in your browser and updates those companies if the feeds respond.<br><br><strong style="color:var(--bg)">3. Attribution</strong> — every listing names its source and links to the official posting. Aggregator jobs (Remotive, Remote OK, We Work Remotely, Himalayas, Jobicy, HN) are not sent to Google Jobs.</p>
-        </div>
-        <div class="own-card" style="margin-top:12px">
-          <h3>For employers</h3>
-          <p>Post for free during launch (startup.jobs charges $299). Your listing appears instantly in this session and is included when you download the file. For a permanent public listing on your hosted copy, add it once in the hosted file — or connect your ATS and it syncs automatically.</p>
-        </div>
-      </div>
-    </section>
   </div>
 </main>
 
@@ -376,13 +350,12 @@
     <div class="foot-grid">
       <div class="foot-brand">
         <a class="brand" href="#top"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z" stroke="currentColor" stroke-width="1.8"/><path d="M3 7l9 5 9-5M12 12v10" stroke="currentColor" stroke-width="1.8"/></svg></span>Start<em>board</em></a>
-        <p><strong style="color:var(--ink)">Build the future.</strong><br>All startup jobs in one place. Standalone file — you own the site, the domain, and the data.</p>
+        <p>USA jobs from official startup career pages and public feeds that allow reuse. Updated daily. Every listing links back to the original posting.</p>
         <p class="mono" style="font-size:12px" id="footUpdated">Official snapshot: Dec 1, 2026 · 9:32 AM ET</p>
       </div>
       <div><h4>Job Seekers</h4><a href="#jobs">Browse Jobs</a><a href="/companies">All Companies</a><a href="/roles">Jobs by Role</a><a href="#jobs" data-focus-salary>Salary $150k+</a><a href="#jobs">Remote Jobs</a></div>
       <div><h4>Browse</h4><a href="/roles/engineering">Engineering</a><a href="/roles/product">Product</a><a href="/roles/design">Design</a><a href="/roles/sales">Sales</a><a href="/companies">All Startups</a></div>
-      <div><h4>Employers</h4><a href="#" data-open-post>Post a Job — Free</a><a href="#own">Own Your Board</a><a href="#own">Auto-Update Setup</a><a href="#own">Deploy Checklist</a></div>
-      <div><h4>About</h4><a href="#own">How it stays updated</a><a href="/sources">Sources and terms</a><a href="/companies">Archive</a><a href="#top">Back to top ↑</a></div>
+      <div><h4>About</h4><a href="/sources">Sources and terms</a><a href="/companies">Company archive</a><a href="/roles">Jobs by role</a><a href="#top">Back to top ↑</a></div>
     </div>
   </div>
 </footer>
@@ -409,41 +382,6 @@
   </div>
 </div>
 
-<!-- POST A JOB -->
-<div class="overlay" id="postOverlay" role="dialog" aria-modal="true" aria-labelledby="postTitle">
-  <div class="sheet">
-    <div class="sheet-head">
-      <div><h2 id="postTitle">Post a USA startup job — free</h2><p style="margin:6px 0 0;color:var(--muted);font-size:14px">This preview stays in your browser session only. It is not saved for other visitors. Download the standalone file afterwards if you want it in a hosted copy of the board.</p></div>
-      <button class="btn btn-ghost close" data-close-post type="button" aria-label="Close">✕</button>
-    </div>
-    <form id="postForm">
-      <div class="form-grid">
-        <label>Job title *<input name="title" required placeholder="e.g. Founding Full-Stack Engineer" /></label>
-        <label>Startup name *<input name="company" required placeholder="e.g. Acme AI" /></label>
-        <label>Location *<input name="location" required placeholder="e.g. New York, U.S. or Remote" /></label>
-        <label>Workplace
-          <select name="workplace"><option>Remote</option><option>Hybrid</option><option>On-site</option></select>
-        </label>
-        <label>Department
-          <select name="dept"><option>Engineering</option><option>Product</option><option>Design</option><option>Sales</option><option>Marketing</option><option>Operations</option><option>Data</option><option>Other</option></select>
-        </label>
-        <label>Stage
-          <select name="stage"><option>Seed</option><option>Series A</option><option>Series B</option><option>Series C+</option><option>Growth</option></select>
-        </label>
-        <label>Salary min (USD k)<input name="salMin" type="number" min="0" placeholder="140" /></label>
-        <label>Salary max (USD k)<input name="salMax" type="number" min="0" placeholder="190" /></label>
-        <label class="full">Apply URL *<input name="applyUrl" type="url" required placeholder="https://yourstartup.com/careers/role" /></label>
-        <label class="full">What makes this role exciting? *<textarea name="desc" required placeholder="Team, mission, stack, ownership, equity — 2–4 sentences is perfect."></textarea></label>
-      </div>
-      <div class="sheet-foot">
-        <button class="btn btn-primary" type="submit" style="min-width:170px">Publish job</button>
-        <button class="btn" type="button" data-close-post>Cancel</button>
-        <span style="font-size:12.5px;color:var(--muted)">Free · session only · USA roles</span>
-      </div>
-    </form>
-  </div>
-</div>
-
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -461,7 +399,9 @@ var COMPANIES = [
   {name:"Gusto", color:"#f45d22", tagline:"Payroll, benefits, and HR for small business.", stage:"Growth", sector:"HR Tech", hq:"Denver / SF", careers:"https://gusto.com/about/careers"},
   {name:"Airtable", color:"#fc636b", tagline:"The low-code platform for connected apps.", stage:"Growth", sector:"Productivity", hq:"San Francisco", careers:"https://airtable.com/careers"}
 ];
-function co(name){ for(var i=0;i<COMPANIES.length;i++) if(COMPANIES[i].name===name) return COMPANIES[i]; return COMPANIES[0]; }
+function colorFor(name){ var h=0,s=String(name||""); for(var i=0;i<s.length;i++) h=Math.imul(31,h)+s.charCodeAt(i)|0; var pal=["#1d4ed8","#0f766e","#9a3412","#6d28d9","#be185d","#0369a1","#365314","#7c2d12","#1e3a8a","#334155"]; return pal[Math.abs(h)%pal.length]; }
+function co(name){ for(var i=0;i<COMPANIES.length;i++) if(COMPANIES[i].name===name) return COMPANIES[i]; return {name:name||"", color:colorFor(name), tagline:"", stage:"", sector:"", hq:"", careers:"#"}; }
+function stageLabel(j,c){ return (j && j.stage) || (c && c.stage) || ""; }
 function applyLink(j){
   if(j && j.applyUrl) return j.applyUrl;
   return co(j.company).careers;
@@ -854,7 +794,7 @@ function salaryText(j){ if(!j.salMin && !j.salMax) return ""; if(j.salMin && j.s
 function getFiltered(){
   var list = JOBS.slice();
   if(state.company) list = list.filter(function(j){ return j.company===state.company; });
-  if(state.stage) list = list.filter(function(j){ return co(j.company).stage===state.stage; });
+  if(state.stage) list = list.filter(function(j){ return stageLabel(j, co(j.company))===state.stage; });
   if(state.savedOnly) list = list.filter(function(j){ return !!saved[j.id]; });
   Object.keys(state.filters).forEach(function(k){
     var v = state.filters[k];
@@ -883,12 +823,20 @@ function getFiltered(){
 
 function renderSpotlight(){
   var el = document.getElementById("spotlight");
-  el.innerHTML = COMPANIES.slice(0,8).map(function(c){
+  var core = {"Stripe":1,"Notion":1,"Airtable":1,"Discord":1,"OpenAI":1,"Anthropic":1,"Ramp":1,"Linear":1,"Perplexity":1,"Harvey":1,"Mercury":1,"Gusto":1};
+  var small = COMPANIES.filter(function(c){ return !core[c.name]; });
+  var featured = small.concat(COMPANIES.filter(function(c){ return core[c.name]; })).slice(0,8);
+  if(!featured.length) featured = COMPANIES.slice(0,8);
+  el.innerHTML = featured.map(function(c){
     var n = JOBS.filter(function(j){ return j.company===c.name; }).length;
+    var meta = '<span class="tag blue">'+n+' open role'+(n===1?"":"s")+'</span>';
+    if(c.stage) meta += '<span class="tag">'+esc(c.stage)+'</span>';
+    if(c.sector) meta += '<span class="tag">'+esc(c.sector)+'</span>';
+    var blurb = c.tagline || (n+" open USA role"+(n===1?"":"s"));
     return '<button type="button" class="spot-card" data-company="'+esc(c.name)+'">'
       + '<span class="spot-top"><span class="logo" style="background:'+c.color+'">'+esc(initials(c.name))+'</span><h3>'+esc(c.name)+'</h3></span>'
-      + '<p>'+esc(c.tagline)+'</p>'
-      + '<span class="spot-meta"><span class="tag blue">'+n+' open roles</span><span class="tag">'+esc(c.stage)+'</span><span class="tag">'+esc(c.sector)+'</span></span>'
+      + '<p>'+esc(blurb)+'</p>'
+      + '<span class="spot-meta">'+meta+'</span>'
       + '</button>';
   }).join("");
   el.querySelectorAll("[data-company]").forEach(function(b){
@@ -914,7 +862,7 @@ function renderJobs(){
     return '<article class="job-row'+(j.featured?" featured":"")+'" data-open-job="'+j.id+'" tabindex="0" role="button" aria-label="'+esc(j.title)+" at "+esc(j.company)+'">'
       + '<span class="logo sm" style="background:'+c.color+'">'+esc(initials(j.company))+'</span>'
       + '<span class="job-main"><span class="job-title">'+esc(j.title)+(j.isNew?' <span class="pill new">New</span>':"")+(j.featured?' <span class="pill">Featured</span>':"")+'</span>'
-      + '<span class="job-sub"><strong>'+esc(j.company)+'</strong> · '+esc(j.location)+' · <span class="pill">'+esc(j.workplace)+'</span> · '+esc(agoText(j.days))+(salaryText(j)?' · <span class="pill salary">'+esc(salaryText(j))+'</span>':"")+' · '+esc(c.stage)+'</span>'
+      + '<span class="job-sub"><strong>'+esc(j.company)+'</strong> · '+esc(j.location)+' · <span class="pill">'+esc(j.workplace)+'</span> · '+esc(agoText(j.days))+(salaryText(j)?' · <span class="pill salary">'+esc(salaryText(j))+'</span>':"")+(stageLabel(j,c)?' · '+esc(stageLabel(j,c)):'')+(j.source?' · '+esc(j.source):'')+'</span>'
       + '<span class="job-desc">'+esc(j.desc)+'</span></span>'
       + '<span class="job-actions"><button type="button" class="icon-btn'+(isSaved?" saved":"")+'" data-save="'+j.id+'" aria-label="Save job" title="Save job"><svg width="19" height="19" viewBox="0 0 24 24" fill="'+(isSaved?"currentColor":"none")+'"><path d="M12 21s-7.5-4.6-10-9C.3 8.9 1.8 5 5.2 5c2 0 3.4 1.1 4.3 2.4h5C15.4 6.1 16.8 5 18.8 5 22.2 5 23.7 8.9 22 12c-2.5 4.4-10 9-10 9Z" stroke="currentColor" stroke-width="1.8" transform="scale(.92) translate(1,1)"/></svg></button>'
       + '<button type="button" class="btn apply-btn" data-apply="'+j.id+'">Apply</button></span>'
@@ -954,18 +902,18 @@ function openJob(id){
   document.getElementById("detailLogo").textContent = initials(j.company);
   document.getElementById("detailLogo").style.background = c.color;
   document.getElementById("detailTitle").textContent = j.title;
-  document.getElementById("detailSub").textContent = j.company + " · " + c.tagline;
+  document.getElementById("detailSub").textContent = j.company + (c.tagline ? " · " + c.tagline : "");
   document.getElementById("detailMeta").innerHTML =
     '<span class="pill">'+esc(j.workplace)+'</span><span class="pill">'+esc(j.type)+'</span><span class="pill">'+esc(j.dept)+'</span><span class="pill">'+esc(j.level)+'</span>'
     + (salaryText(j)?'<span class="pill salary">'+esc(salaryText(j))+' base</span>':"")
-    + '<span class="tag">'+esc(c.stage)+' · '+esc(c.sector)+'</span><span class="tag">'+esc(j.location)+'</span>';
+    + (stageLabel(j,c)?'<span class="tag">'+esc(stageLabel(j,c))+'</span>':"")
+    + (j.source?'<span class="tag">'+esc(j.source)+'</span>':"")
+    + '<span class="tag">'+esc(j.location)+'</span>';
   document.getElementById("detailBody").innerHTML =
-    '<p>'+esc(j.desc)+'</p>'
-    + '<h3>What you\'ll do</h3><ul><li>Own outcomes end-to-end — startups don\'t have passengers; you\'ll ship, measure, and iterate.</li><li>Work directly with founders and senior leads in a small, high-trust team.</li><li>Set the bar for your function as the company scales from '+esc(c.stage)+'.</li></ul>'
-    + '<h3>What they\'re looking for</h3><ul><li>Proven experience in '+esc(j.dept.toLowerCase())+' — ideally in fast-moving product teams.</li><li>Skills that show up in this stack: '+esc((j.skills||[]).join(", ")||"see posting")+'.</li><li>Bias to action, clear writing, and comfort with ambiguity.</li></ul>'
-    + '<h3>About '+esc(j.company)+'</h3><p>'+esc(c.tagline)+' Based in '+esc(c.hq)+', hiring at '+esc(c.stage)+' stage in '+esc(c.sector)+'. Full details, equity, and benefits are on the official posting — Startboard never gates salary or adds an application middleman.</p>';
+    '<p>'+esc(j.desc||"See the official posting for the full description and how to apply.")+'</p>'
+    + '<p>Full details are on the official posting. Startboard does not invent job descriptions or salaries.</p>';
   document.getElementById("detailApply").href = applyLink(currentJob);
-  document.getElementById("detailFresh").textContent = "Posted "+agoText(j.days).toLowerCase()+" · Source: "+j.company+" careers";
+  document.getElementById("detailFresh").textContent = "Posted "+agoText(j.days).toLowerCase()+(j.source?(" · Source: "+j.source):"");
   document.getElementById("detailSave").textContent = saved[j.id] ? "♥ Saved" : "♥ Save job";
   document.getElementById("detailOverlay").classList.add("open");
 }
@@ -995,7 +943,8 @@ function renderDirectory(){
   document.getElementById("dirCount").textContent = COMPANIES.length + " startups";
   document.getElementById("dirList").innerHTML = COMPANIES.map(function(c){
     var n = JOBS.filter(function(j){ return j.company===c.name; }).length;
-    return '<button type="button" class="dir-row" data-dir="'+esc(c.name)+'"><span class="logo" style="background:'+c.color+'">'+esc(initials(c.name))+'</span><span><b>'+esc(c.name)+'</b><span>'+esc(c.sector)+' · '+esc(c.stage)+' · '+esc(c.hq)+'</span></span><span class="n">'+n+' roles</span></button>';
+    var bits=[c.sector,c.stage,c.hq].filter(Boolean).join(" · ");
+    return '<button type="button" class="dir-row" data-dir="'+esc(c.name)+'"><span class="logo" style="background:'+c.color+'">'+esc(initials(c.name))+'</span><span><b>'+esc(c.name)+'</b><span>'+esc(bits||"USA startup")+'</span></span><span class="n">'+n+' roles</span></button>';
   }).join("");
   document.querySelectorAll("[data-dir]").forEach(function(b){
     b.addEventListener("click", function(){
@@ -1018,12 +967,9 @@ function clearFilters(){
   renderJobs();
 }
 
-/* Auto-update: on every visit the board pulls the startups' official public
-   hiring feeds (Greenhouse + Ashby — both send CORS headers for job boards),
-   merges any live roles it finds into the list, and stamps the check time.
-   If every feed is unreachable (offline, blocked), the built-in snapshot
-   below stays in place so the board never renders empty. No server, no cron:
-   "automatically updated" = refreshed in the visitor's browser on open. */
+/* The hosted site loads /snapshot.json first (refreshed on the server).
+   It then re-checks a small set of core employer ATS feeds in the browser
+   and merges those updates without dropping other snapshot jobs. */
 
 var FEEDS = [
   {type:"greenhouse", token:"stripe", company:"Stripe"},
@@ -1178,8 +1124,19 @@ function applySnapshot(data, kind){
     document.getElementById("statUpdated").textContent = "Updated "+when+" · "+JOBS.length+" roles";
     document.getElementById("footUpdated").textContent = "Server snapshot: " + when;
   }
+  COMPANIES = companiesFromJobs();
   renderSpotlight(); renderDirectory(); renderJobs(); renderRoles();
   return true;
+}
+function companiesFromJobs(){
+  var map = {};
+  JOBS.forEach(function(j){
+    if(!j || !j.company) return;
+    if(!map[j.company]) map[j.company] = {name:j.company, color:colorFor(j.company), tagline:"", stage:j.stage||"", sector:"", hq:"", careers:j.applyUrl||"#", count:0};
+    map[j.company].count++;
+    if(j.stage && !map[j.company].stage) map[j.company].stage = j.stage;
+  });
+  return Object.keys(map).sort(function(a,b){ return (map[b].count||0)-(map[a].count||0) || a.localeCompare(b); }).map(function(k){ return map[k]; });
 }
 function loadServerSnapshot(){
   return fetch("/snapshot.json", {cache:"no-store"}).then(function(r){
@@ -1205,6 +1162,7 @@ function tryLiveSync(){
       document.getElementById("syncText").textContent = "Live · "+JOBS.length+" USA roles";
       document.getElementById("statUpdated").textContent = "Live sync "+label+" · "+JOBS.length+" roles";
       document.getElementById("footUpdated").textContent = "Live sync: " + label;
+      COMPANIES = companiesFromJobs();
       renderSpotlight(); renderDirectory(); renderJobs(); renderRoles();
     } else if(!usedServerSnapshot){
       document.getElementById("syncText").textContent = "Snapshot · official listings as of page publish";
@@ -1258,8 +1216,6 @@ document.querySelectorAll("[data-quick]").forEach(function(b){
     document.getElementById("jobs").scrollIntoView({behavior:"smooth"});
   });
 });
-document.querySelectorAll("[data-open-post]").forEach(function(b){ b.addEventListener("click", function(e){ e.preventDefault(); document.getElementById("postOverlay").classList.add("open"); }); });
-document.querySelectorAll("[data-close-post]").forEach(function(b){ b.addEventListener("click", closeOverlays); });
 document.querySelectorAll("[data-close-detail]").forEach(function(b){ b.addEventListener("click", closeOverlays); });
 document.querySelectorAll(".overlay").forEach(function(o){ o.addEventListener("click", function(e){ if(e.target===o) closeOverlays(); }); });
 document.addEventListener("keydown", function(e){ if(e.key==="Escape") closeOverlays(); });
@@ -1272,37 +1228,6 @@ document.getElementById("detailShare").addEventListener("click", function(){
 });
 var salLink = document.querySelector("[data-focus-salary]");
 if(salLink) salLink.addEventListener("click", function(){ state.filters.salary="150"; state.visible=24; renderJobs(); });
-
-document.getElementById("postForm").addEventListener("submit", function(e){
-  e.preventDefault();
-  var f = new FormData(e.target);
-  var maxId = 0; JOBS.forEach(function(j){ if(j.id>maxId) maxId=j.id; });
-  var salMin = parseInt(f.get("salMin"),10) || null, salMax = parseInt(f.get("salMax"),10) || null;
-  var companyName = String(f.get("company")||"New Startup").trim();
-  var exists = COMPANIES.some(function(c){ return c.name.toLowerCase()===companyName.toLowerCase(); });
-  if(!exists){
-    COMPANIES.unshift({name:companyName, color:"#0b1220", tagline:"Startup — newly posted on Startboard.", stage:String(f.get("stage")||"Seed"), sector:"Startup", hq:String(f.get("location")||""), careers:String(f.get("applyUrl")||"#")});
-    renderSpotlight(); renderDirectory();
-  } else {
-    var c0 = co(companyName); c0.careers = String(f.get("applyUrl")||c0.careers);
-  }
-  JOBS.unshift({id:maxId+1, title:String(f.get("title")).trim(), company:companyName, location:String(f.get("location")).trim(), workplace:String(f.get("workplace")), type:"Full-time", dept:String(f.get("dept")), level:"Mid", salMin:salMin, salMax:salMax, days:0, isNew:true, featured:true, skills:[], desc:String(f.get("desc")).trim()});
-  clearFilters(); state.visible = 12; renderJobs(); closeOverlays(); e.target.reset();
-  document.getElementById("jobs").scrollIntoView({behavior:"smooth"});
-  toast("Added in this browser session only — other visitors will not see it unless you download and host the file");
-});
-
-document.getElementById("downloadBtn").addEventListener("click", function(){
-  var html = "<!doctype html>\n" + document.documentElement.outerHTML;
-  var blob = new Blob([html], {type:"text/html"});
-  var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "startboard-index.html"; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
-  toast("Downloaded — drop this file on Netlify, Vercel, or Cloudflare Pages");
-});
-document.getElementById("copyDeployBtn").addEventListener("click", function(){
-  var text = "Startboard deploy checklist:\n1. Download startboard-index.html\n2. Go to app.netlify.com/drop (or vercel.com/new / pages.cloudflare.com) and drop the file\n3. Add your custom domain in the host's Domain settings\n4. Point your DNS CNAME to the host — live in ~5 minutes\nAuto-update: the page checks official startup ATS feeds on every visit; no server or cron needed.";
-  if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(function(){ toast("Deploy checklist copied"); }); } else toast("Checklist is in the “Your Site” section above");
-});
 
 /* Init */
 renderSpotlight(); renderRoles(); renderDirectory(); renderJobs();

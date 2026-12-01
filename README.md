@@ -2,7 +2,7 @@
 
 Live URL: https://startup-job-board.daniel-c52.workers.dev/
 
-A USA-only board of official startup job postings. The hosted site refreshes itself on a free Cloudflare Worker cron (every 5 minutes, one work unit per run, a full cycle about every 6 hours). It does not depend on Grok Bot or any laptop after deploy.
+A USA-only board of official startup job postings, including many early-stage companies discovered from Hacker News “Who is hiring” threads and verified on their own ATS boards. The hosted site refreshes itself on a free Cloudflare Worker cron (every 5 minutes, one work unit per run, a full cycle about every 6 hours). It does not depend on Grok Bot or any laptop after deploy.
 
 ## How refresh works
 
@@ -24,7 +24,7 @@ Crawlable routes: `/companies`, `/companies/{slug}`, `/roles`, `/roles/{slug}`, 
 
 Used (official public APIs or RSS, with required attribution and a link to the original posting):
 
-- Employer boards: Greenhouse, Ashby, Lever, Workable, SmartRecruiters (core companies every cycle; additional early-stage boards discovered from official HN “Who is hiring” comments, then verified).
+- Employer boards: Greenhouse, Ashby, Lever, Workable, SmartRecruiters, Recruitee, BambooHR, Teamtailor, Breezy, Pinpoint, Rippling, and Gem. A company registry (`data/registry.json`) is built from official HN “Who is hiring” threads (Algolia) and each board token is verified against the official ATS API before jobs are stored. The daily cron walks the registry in small batches and stores many companies per KV key so the free plan stays within 1,000 KV writes/day.
 - Hacker News (official Algolia API)
 - Remotive (public API; name Remotive and link to the Remotive URL; at most a couple of requests a day)
 - Remote OK (public API; followed link to the Remote OK URL; no Remote OK logo)
@@ -32,7 +32,7 @@ Used (official public APIs or RSS, with required attribution and a link to the o
 - Himalayas (official public RSS of the latest 100 jobs; not the full API dump)
 - Jobicy (public API; “Jobs powered by Jobicy”; Jobicy URLs preserved)
 
-Not used: Arbeitnow (terms appear to restrict public display; Germany-focused), LinkedIn, Wellfound, Indeed, Glassdoor (no licensed public aggregation; scraping forbidden), YC directory HTML (not scraped; early-stage boards come from HN).
+Not used: Arbeitnow (terms appear to restrict public display; Germany-focused); LinkedIn, Wellfound, Indeed, Glassdoor, and Crunchbase (no licensed public aggregation; scraping forbidden); api.ycombinator.com (robots.txt Disallow: /); yc-oss dump (no published license); Product Hunt (API key required); SEC Form D (no reliable careers URLs).
 
 ## Deploy ($0)
 

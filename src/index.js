@@ -1,6 +1,7 @@
 import {
   SITE, UA, CORE_FEEDS, AGGREGATORS, CORE_NAMES,
   CYCLE_MS, LOCK_MS, MAX_SCAN, MAX_LIVE_PER_SOURCE, MAX_SNAPSHOT,
+  SNAPSHOT_CAP_CORE, SNAPSHOT_CAP_SMALL, SNAPSHOT_CAP_AGG, TICK_COMPANIES,
   atsUrl, parseAts, countAtsRaw, extractSlimJobs, extractRssItems,
   jobsFromRemotive, jobsFromRemoteOK, jobsFromWwrItems, jobsFromHimalayasItems,
   jobsFromJobicy, jobsFromHnComments, capNewest, sortNewest, dedupeJobs,
@@ -57,7 +58,7 @@ async function getMeta(env) {
   });
 }
 
-function enqueueCycle(meta) {
+async function enqueueCycle(env, meta) {
   const q = [];
   q.push({ kind: "hn-story" });
   for (const f of CORE_FEEDS) q.push({ kind: "ats", type: f.type, token: f.token, company: f.company, core: true });
@@ -72,6 +73,19 @@ function enqueueCycle(meta) {
   for (const b of take) {
     if (CORE_FEEDS.some((c) => c.type === b.type && c.token === b.token)) continue;
     q.push({ kind: "ats", type: b.type, token: b.token, company: b.company || b.token, core: false });
+  }
+  const reg = await getRegistry(env);
+  const extras2 = (reg.companies || []).filter((c) => !CORE_FEEDS.some((f) => f.type === c.type && f.token === c.token));
+  const byBatch = new Map();
+  for (const c of extras2) {
+    const id = Number.isInteger(c.batchId) ? c.batchId : 0;
+    if (!byBatch.has(id)) byBatch.set(id, []);
+    byBatch.get(id).push(c);
+  }
+  for (const [id, members] of byBatch) {
+    for (let i = 0; i < members.length; i += TICK_COMPANIES) {
+      q.push({ kind: "reg", batchId: id, start: i, n: TICK_COMPANIES });
+    }
   }
   meta.queue = q;
   meta.lastCycleAt = Date.now();
@@ -93,7 +107,7 @@ async function processOne(env) {
       return r;
     }
     if (!meta.queue.length) {
-      if (!meta.lastCycleAt || now - meta.lastCycleAt >= CYCLE_MS) enqueueCycle(meta);
+      if (!meta.lastCycleAt || now - meta.lastCycleAt >= CYCLE_MS) await enqueueCycle(env, meta);
       else {
         meta.lockUntil = 0;
         await kvPut(env, "meta", meta);
@@ -125,6 +139,7 @@ async function runUnit(env, meta, unit) {
     const r = await rebuildSnapshot(env, { manual: true });
     return { ok: true, rebuilt: true, ...r };
   }
+  if (unit.kind === "reg") return await runRegBatch(env, unit);
   return { ok: false, error: "unknown unit" };
 }
 
@@ -273,51 +288,152 @@ async function runHnPage(env, meta, unit) {
   return { ok: true, source: "hn", page, jobs: jobs.length, tokens: tokens.length, discovered: meta.discovered.length };
 }
 
-async function commitSource(env, key, bucketName, jobs, info) {
-  const nowIso = isoDate();
-  const live = capNewest(dedupeJobs(jobs), key.startsWith("ats:") ? 200 : MAX_LIVE_PER_SOURCE);
-  const prevArch = await kvJson(env, "archive:" + bucketName, []);
-  const merged = mergeArchive(prevArch, live, nowIso);
-  await kvPut(env, "archive:" + bucketName, merged);
-  await kvPut(env, "live:" + bucketName, { jobs: live, info, updatedAt: nowIso, bucket: bucketName, key });
-  const status = await kvJson(env, "status", {});
-  status[bucketName] = { ok: !!info.ok, updatedAt: nowIso, live: live.length, archive: merged.length, raw: info.raw || live.length, type: info.type || "", error: info.error || "" };
-  await kvPut(env, "status", status);
-  await rebuildSnapshot(env, { from: bucketName });
+
+async function getRegistry(env) {
+  const kv = await kvJson(env, "registry", null);
+  if (kv && Array.isArray(kv.companies) && kv.companies.length) return kv;
+  return { companies: [] };
 }
 
-async function listBuckets(env) {
+function packKey(batchId) {
+  return "jobs:b" + String(batchId);
+}
+
+function snapshotCap(name, type) {
+  if (CORE_NAMES.has(name)) return SNAPSHOT_CAP_CORE;
+  if (type === "api" || type === "rss" || name === "Hacker News" || name === "Remotive" || name === "Remote OK" || name === "We Work Remotely" || name === "Himalayas" || name === "Jobicy") return SNAPSHOT_CAP_AGG;
+  return SNAPSHOT_CAP_SMALL;
+}
+
+async function commitCompanyToPack(env, key, slug, companyName, jobs, info) {
+  const nowIso = isoDate();
+  const live = capNewest(dedupeJobs(jobs), key === "jobs:agg" ? MAX_LIVE_PER_SOURCE : 200);
+  const pack = await kvJson(env, key, { companies: {} });
+  pack.companies = pack.companies || {};
+  const prev = (pack.companies[slug] && pack.companies[slug].jobs) || [];
+  const merged = mergeArchive(prev, live, nowIso);
+  pack.companies[slug] = { name: companyName, jobs: merged, info: info || {}, updatedAt: nowIso };
+  pack.updatedAt = nowIso;
+  await kvPut(env, key, pack);
+  return { live: live.length, archive: merged.length, updatedAt: nowIso };
+}
+
+async function runRegBatch(env, unit) {
+  const reg = await getRegistry(env);
+  const extras = (reg.companies || []).filter((c) => !CORE_FEEDS.some((f) => f.type === c.type && f.token === c.token));
+  const members = extras.filter((c) => (Number.isInteger(c.batchId) ? c.batchId : 0) === unit.batchId);
+  const slice = members.slice(unit.start || 0, (unit.start || 0) + (unit.n || TICK_COMPANIES));
+  const key = packKey(unit.batchId);
+  const pack = await kvJson(env, key, { companies: {} });
+  pack.companies = pack.companies || {};
+  const nowIso = isoDate();
+  let ok = 0, fail = 0, jobsN = 0;
+  for (const c of slice) {
+    const url = atsUrl(c.type, c.token);
+    if (!url) { fail++; continue; }
+    try {
+      const { text } = await fetchText(url);
+      let data;
+      try { data = JSON.parse(text); } catch (e) { fail++; continue; }
+      const jobs = parseAts(c.type, c.name, data);
+      const raw = countAtsRaw(c.type, data);
+      if (!jobs.length && !raw) { fail++; continue; }
+      const live = capNewest(dedupeJobs(jobs), 200);
+      const slug = c.slug || companySlug(c.name);
+      const prev = (pack.companies[slug] && pack.companies[slug].jobs) || [];
+      const merged = mergeArchive(prev, live, nowIso);
+      pack.companies[slug] = { name: c.name, jobs: merged, info: { type: c.type, token: c.token, raw, ok: true }, updatedAt: nowIso, stage: c.stage || null };
+      ok++; jobsN += live.length;
+    } catch (err) {
+      fail++;
+    }
+  }
+  pack.updatedAt = nowIso;
+  await kvPut(env, key, pack);
+  return { ok: true, batchId: unit.batchId, companies: slice.length, saved: ok, failed: fail, jobs: jobsN };
+}
+
+async function commitSource(env, key, bucketName, jobs, info) {
+  const nowIso = isoDate();
+  const slug = companySlug(bucketName);
+  const packName = !key.startsWith("ats:") ? "jobs:agg"
+    : (CORE_NAMES.has(bucketName) ? "jobs:core" : "jobs:b0");
+  const live = capNewest(dedupeJobs(jobs), key.startsWith("ats:") ? 200 : MAX_LIVE_PER_SOURCE);
+  const pack = await kvJson(env, packName, { companies: {} });
+  pack.companies = pack.companies || {};
+  const prev = (pack.companies[slug] && pack.companies[slug].jobs) || [];
+  const merged = mergeArchive(prev, live, nowIso);
+  pack.companies[slug] = { name: bucketName, jobs: merged, info: info || {}, updatedAt: nowIso };
+  pack.updatedAt = nowIso;
+  await kvPut(env, packName, pack);
   const status = await kvJson(env, "status", {});
-  return Object.keys(status);
+  status[bucketName] = { ok: !!info.ok, updatedAt: nowIso, live: live.length, archive: merged.length, raw: info.raw || live.length, type: info.type || "", error: info.error || "", pack: packName };
+  await kvPut(env, "status", status);
+  // Snapshot is rebuilt at the end of a cycle, not after every source (KV write budget).
+}
+
+
+async function listPackKeys(env) {
+  const keys = ["jobs:core", "jobs:agg"];
+  const reg = await getRegistry(env);
+  let maxB = 0;
+  for (const c of reg.companies || []) {
+    if (Number.isInteger(c.batchId) && c.batchId > maxB) maxB = c.batchId;
+  }
+  for (let i = 0; i <= maxB; i++) keys.push(packKey(i));
+  return keys;
+}
+
+async function loadAllPacks(env) {
+  const keys = await listPackKeys(env);
+  const packs = [];
+  for (const key of keys) {
+    const pack = await kvJson(env, key, null);
+    if (pack && pack.companies) packs.push({ key, pack });
+  }
+  // Migration fallback: leftover per-company archive keys from earlier deploys.
+  if (!packs.length) {
+    const status = await kvJson(env, "status", {});
+    for (const bucket of Object.keys(status)) {
+      const arch = await kvJson(env, "archive:" + bucket, []);
+      if (!arch || !arch.length) continue;
+      packs.push({ key: "archive:" + bucket, pack: { companies: { [companySlug(bucket)]: { name: bucket, jobs: arch, info: status[bucket] || {} } } } });
+    }
+  }
+  return packs;
 }
 
 async function rebuildSnapshot(env, note) {
+  const packs = await loadAllPacks(env);
   const status = await kvJson(env, "status", {});
-  const names = Object.keys(status);
   let open = [];
   const companies = {};
   const allForSitemap = [];
-  for (const bucket of names) {
-    const arch = await kvJson(env, "archive:" + bucket, []);
-    const liveOpen = arch.filter((j) => j.status === "open");
-    open = open.concat(capNewest(liveOpen, MAX_LIVE_PER_SOURCE));
-    for (const j of arch) {
-      const cname = j.company || bucket;
-      const slug = j.companySlug || companySlug(cname);
-      const rec = companies[slug] || { company: cname, slug, bucket, open: 0, closed: 0, lastmod: "" };
-      if (j.status === "open") rec.open++; else rec.closed++;
-      if (j.lastSeen && j.lastSeen > rec.lastmod) rec.lastmod = j.lastSeen;
-      // Prefer employer ATS bucket over an aggregator bucket for the same company.
-      if (!rec.bucket || (rec.bucket !== bucket && status[bucket] && (status[bucket].type === "greenhouse" || status[bucket].type === "ashby" || status[bucket].type === "lever" || status[bucket].type === "workable" || status[bucket].type === "smartrecruiters"))) {
-        rec.bucket = bucket;
+  for (const { key, pack } of packs) {
+    for (const [slug, rec] of Object.entries(pack.companies || {})) {
+      const arch = rec.jobs || [];
+      const cname = rec.name || slug;
+      const typ = (rec.info && rec.info.type) || (status[cname] && status[cname].type) || "";
+      const liveOpen = arch.filter((j) => j.status === "open");
+      open = open.concat(capNewest(liveOpen, snapshotCap(cname, typ)));
+      for (const j of arch) {
+        const js = j.companySlug || companySlug(j.company || cname);
+        const row = companies[js] || { company: j.company || cname, slug: js, bucket: cname, pack: key, open: 0, closed: 0, lastmod: "", stage: rec.stage || j.stage || null };
+        if (j.status === "open") row.open++; else row.closed++;
+        if (j.lastSeen && j.lastSeen > row.lastmod) row.lastmod = j.lastSeen;
+        if (key === "jobs:core" || (typ && ["greenhouse","ashby","lever","workable","smartrecruiters","recruitee","bamboohr","teamtailor","breezy","pinpoint","rippling","gem"].includes(typ))) {
+          row.pack = key;
+          row.bucket = cname;
+        }
+        if (j.stage && !row.stage) row.stage = j.stage;
+        companies[js] = row;
+        allForSitemap.push({
+          companySlug: js,
+          slug: j.slug, lastSeen: j.lastSeen, status: j.status, company: j.company || cname,
+          dept: j.dept, title: j.title, location: j.location || "", source: j.source || "",
+          workplace: j.workplace || "", pack: key, bucket: cname,
+        });
       }
-      companies[slug] = rec;
-      allForSitemap.push({
-        companySlug: slug,
-        slug: j.slug, lastSeen: j.lastSeen, status: j.status, company: cname, dept: j.dept, title: j.title,
-        location: j.location || "", source: j.source || "", workplace: j.workplace || "",
-        bucket,
-      });
     }
   }
   open = dedupeJobs(sortNewest(open));
@@ -346,11 +462,23 @@ async function rebuildSnapshot(env, note) {
   const lastmod = snap.generatedAt.slice(0, 10);
   const sm = buildSitemap(lastmod, companyList, allForSitemap);
   await env.BOARD.put("sitemap", sm);
-  return { count: open.length };
+  return { count: open.length, companies: companyList.length };
 }
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
+}
+
+
+async function jobsForCompany(env, entry, slug) {
+  const key = (entry && entry.pack) || "";
+  if (key && key.startsWith("jobs:")) {
+    const pack = await kvJson(env, key, { companies: {} });
+    const rec = (pack.companies || {})[slug] || Object.values(pack.companies || {}).find((r) => companySlug(r.name) === slug);
+    if (rec && rec.jobs) return rec.jobs.filter((j) => (j.companySlug || companySlug(j.company)) === slug || j.company === (entry.company || rec.name));
+  }
+  const fallback = await kvJson(env, "archive:" + (entry.bucket || entry.company || slug), []);
+  return (fallback || []).filter((j) => (j.companySlug || companySlug(j.company)) === slug || j.company === entry.company);
 }
 
 async function handlePages(request, env) {
@@ -380,8 +508,7 @@ async function handlePages(request, env) {
     const cat = await kvJson(env, "catalog", { companies: [], generatedAtEt: "" });
     const entry = (cat.companies || []).find((c) => c.slug === slug);
     if (!entry) return new Response(renderCompanyPage(slug, [], cat.generatedAtEt), { status: 404, headers: HTML_HEADERS });
-    const raw = await kvJson(env, "archive:" + (entry.bucket || entry.company), []);
-    const jobs = raw.filter((j) => (j.companySlug || companySlug(j.company)) === slug || j.company === entry.company);
+    const jobs = await jobsForCompany(env, entry, slug);
     return new Response(renderCompanyPage(entry.company, jobs, cat.generatedAtEt), { headers: HTML_HEADERS });
   }
   if (path === "/roles") {
@@ -413,8 +540,7 @@ async function handlePages(request, env) {
     const cat = await kvJson(env, "catalog", { companies: [] });
     const entry = (cat.companies || []).find((c) => c.slug === cslug);
     const slim = (cat.jobs || []).find((j) => j.companySlug === cslug && j.slug === jslug);
-    const bucket = (slim && slim.bucket) || (entry && entry.bucket) || (entry && entry.company) || cslug;
-    const jobs = await kvJson(env, "archive:" + bucket, []);
+    const jobs = await jobsForCompany(env, entry || slim || {}, cslug);
     const job = jobs.find((j) => j.slug === jslug && ((j.companySlug || companySlug(j.company)) === cslug));
     if (!job) return new Response(layout404(), { status: 404, headers: HTML_HEADERS });
     const sameCo = jobs.filter((j) => (j.companySlug || companySlug(j.company)) === cslug);
