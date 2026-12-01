@@ -21,6 +21,7 @@ import {
 import { renderBlogIndex, renderBlogPost } from "./blog.js";
 import { renderLocationsHub, renderLocationPage } from "./locations.js";
 import { similarJobs } from "./filters.js";
+import { handleAlerts, runAlerts, buildAlertFeed, injectHomeLink, enabled as alertsEnabled, ALERT_CRON } from "./alerts.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120" };
 const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=120" };
@@ -467,6 +468,10 @@ async function rebuildSnapshot(env, note) {
     note: note || {},
   };
   await kvPut(env, "snapshot", snap);
+  try {
+    // Compact "new in the last 72h" list for the email job alerts (one extra KV write per refresh cycle).
+    await kvPut(env, "alertfeed", buildAlertFeed(open, snap.generatedAt));
+  } catch (e) { /* alerts must never break the refresh pipeline */ }
   const companyList = Object.values(companies).sort((a, b) => a.company.localeCompare(b.company));
   await kvPut(env, "catalog", { generatedAt: snap.generatedAt, generatedAtEt: snap.generatedAtEt, companies: companyList, jobs: allForSitemap });
   const lastmod = snap.generatedAt.slice(0, 10);
@@ -710,12 +715,24 @@ export default {
           return page;
         }
       }
+      if (path.startsWith("/alerts") || path.startsWith("/api/alerts/")) {
+        const r = await handleAlerts(request, env);
+        if (r) return r;
+      }
+      if (path === "/" && request.method === "GET" && alertsEnabled(env)) {
+        return injectHomeLink(await env.ASSETS.fetch(request));
+      }
       return env.ASSETS.fetch(request);
     } catch (e) {
       return new Response("Error", { status: 500 });
     }
   },
   async scheduled(controller, env, ctx) {
+    if (controller.cron === ALERT_CRON) {
+      try { await runAlerts(env); } catch (e) { console.log("alerts: run failed " + String((e && e.message) || e).slice(0, 80).replace(/[^\w :.-]/g, "")); }
+      return;
+    }
+    if (env.ALERTS_ONLY === "1") return;
     const result = await processOne(env);
     ctx.waitUntil(Promise.resolve(result));
   },

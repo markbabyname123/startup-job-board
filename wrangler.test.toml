@@ -1,0 +1,27 @@
+# Local test config (wrangler dev --local). No routes, no remote resources.
+name = "startboard-alerts-local"
+main = "src/index.js"
+compatibility_date = "2026-11-30"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+run_worker_first = true
+
+[[kv_namespaces]]
+binding = "BOARD"
+id = "local-test-kv"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "alerts-local"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[vars]
+ALERTS_ENABLED = "1"
+ALERTS_ONLY = "1"
+MAIL_MODE = "dryrun"
+MAIL_DAILY_CAP = "90"
+MAX_SIGNUPS_PER_DAY = "40"
+MAIL_POSTAL_ADDRESS = "[MAILING ADDRESS PLACEHOLDER]"

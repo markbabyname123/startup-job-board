@@ -1,0 +1,32 @@
+# NOTE: the preview Worker, its D1 database and KV namespace were deleted after testing (Dec 1, 2026). Recreate them (wrangler d1 create / kv namespace create) and replace the ids below before using this file again.
+# Preview Worker for job alerts: own D1 + KV, dry-run mail only, no custom domain.
+name = "startboard-alerts-preview"
+main = "src/index.js"
+compatibility_date = "2026-11-30"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+run_worker_first = true
+
+[triggers]
+crons = ["10,40 * * * *"]
+
+[[kv_namespaces]]
+binding = "BOARD"
+id = "035799206edc4e43a5b01f392e720ab0"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "startboard-alerts-preview"
+database_id = "a422fada-19e1-4aa9-a6d1-fbe62e9fa1d6"
+
+[vars]
+ALERTS_ENABLED = "1"
+ALERTS_ONLY = "1"
+MAIL_MODE = "dryrun"
+MAIL_DAILY_CAP = "90"
+MAX_SIGNUPS_PER_DAY = "40"
+MAIL_POSTAL_ADDRESS = "[MAILING ADDRESS PLACEHOLDER]"

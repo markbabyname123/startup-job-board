@@ -53,3 +53,18 @@ Custom domain: https://startupjobsusa.com/ (Cloudflare Registrar, attached to th
 ## Pay, stage, and job descriptions
 
 Salary ranges appear only when an official source states an annual USD figure. Job pages include a sanitized official description when the employer API provides one. JobPosting JSON-LD is used only for open employer-ATS roles that have a real full description and a posted date; closed roles never get that markup.
+
+## Job alerts (email, built Dec 1, 2026; form is HELD until a sender is approved)
+
+Visitors sign up at `/alerts` with email plus optional keywords, category, seniority, workplace, and location. Double opt-in (confirmation link), one-click unsubscribe in every email (link plus RFC 8058 `List-Unsubscribe` headers), a manage page (`/alerts/manage?t=...`), delete-my-data, honeypot, signed form timestamp, same-origin check, per-IP / per-email / per-day rate limits, no PII in logs.
+
+- Code: `src/alerts.js` (form, API, matching, digest, cron runner), `src/mail.js` (sender interface), `schema/alerts.sql` (D1).
+- Storage: free D1 database `startboard-alerts` (binding `DB`). Subscribers hold only email + criteria; unsubscribed rows keep only the email as a suppression record.
+- Jobs: `rebuildSnapshot` also writes KV key `alertfeed` (jobs first seen in the last 72h, compact). It is wrapped in try/catch and cannot break the refresh pipeline (+1 KV write per cycle).
+- Matching/sending: a second cron trigger (`10,40 * * * *`) runs `runAlerts`. After 8 AM ET it takes up to 25 due subscribers per run, finds feed jobs first seen after the subscriber confirmed that they have not been sent before (table `sent`), and sends at most one digest per subscriber per day (20 jobs listed, "+N more"). A daily budget (`MAIL_DAILY_CAP`, default 90, 15 reserved for confirmations) keeps it inside provider free limits.
+- Sender: `MAIL_MODE` = `dryrun` (default; would-be emails go to table `dry_emails`), `resend` (secret `RESEND_API_KEY`), or `brevo` (secret `BREVO_API_KEY`). Real modes refuse to send while `MAIL_POSTAL_ADDRESS` still contains PLACEHOLDER (CAN-SPAM).
+- Switch: `ALERTS_ENABLED` = `"0"` hides `/alerts` (404), the API, and the homepage "Job alerts" link. Set `"1"` to launch.
+
+Launch checklist (needs Daniel): choose provider and create the account, verify the `startupjobsusa.com` sending domain (SPF/DKIM DNS records), `wrangler secret put RESEND_API_KEY`, set `MAIL_POSTAL_ADDRESS` (business address or PO box) and `MAIL_MODE=resend` in `wrangler.toml`, set `ALERTS_ENABLED="1"`, deploy.
+
+Tests: `scripts/test_alerts.py` (local, `wrangler dev --local --test-scheduled`, 47 checks), `scripts/test_mail_unit.mjs` (provider payloads with stubbed fetch), `scripts/remote_test.py` (preview Worker; wrangler.preview.toml).

@@ -1,0 +1,62 @@
+== 1. form page
+PASS GET /alerts 200
+PASS form has email, keywords, category, seniority, workplace, location, honeypot, consent
+PASS privacy note + address placeholder shown
+PASS noindex not set on form (indexable), no store cache
+== 2. bot defenses
+PASS honeypot returns generic 200
+PASS honeypot stores nothing
+PASS too-fast submit stores nothing
+PASS invalid email rejected with form (400)
+PASS forged timestamp rejected
+PASS cross-origin POST blocked (403)
+PASS missing consent rejected
+== 3. signup + double opt-in
+PASS subscribe 200 generic page
+PASS subscriber stored as pending
+PASS criteria sanitized (no markup, bogus category dropped)
+PASS exactly one confirmation email queued
+PASS confirmation email has CAN-SPAM address + unsubscribe
+PASS no digest while pending
+PASS bad confirm token 404
+PASS confirm link activates
+PASS confirm link is idempotent
+== 4. duplicate / existing signups do not reveal state and are rate limited
+PASS re-signup of active address gets same generic page
+PASS active address gets manage email, not a second confirmation
+PASS row still active
+== 5. matching on real current jobs
+PASS one digest queued
+PASS digest job count equals independently computed matches (47)
+PASS digest links to Startboard job pages, max 20 listed
+PASS every listed job url is one of the independently computed matches
+PASS digest has one-click unsubscribe + manage + address
+PASS List-Unsubscribe + One-Click headers present
+PASS digest has no dollar signs or links other than site links
+PASS all matched jobs recorded as sent
+PASS second run same day sends nothing
+PASS even when due again, already-sent jobs are never repeated
+== 6. strict baseline: only jobs after confirmation
+PASS new subscriber gets nothing for jobs that pre-date confirmation
+PASS all-jobs alert lists 20 jobs and says how many more
+== 7. location + remote rule
+PASS location-only alert matches independent count (165)
+== 8. unsubscribe
+PASS manage page renders prefilled criteria
+PASS manage update saves
+PASS forged unsubscribe token 404
+PASS RFC 8058 one-click POST unsubscribes (no origin/cookies)
+PASS unsubscribed row keeps only suppression data
+PASS no email after unsubscribe
+PASS GET unsubscribe link works one click
+PASS manage after unsubscribe says no active alert
+== 9. delete my data
+PASS delete removes subscriber row and sent history
+== 10. rate limiting
+PASS per-IP rate limit kicks in (429 seen)
+== 11. site still works
+    / 200
+    /companies 200
+    /snapshot.json 503
+
+ALL PASSED
