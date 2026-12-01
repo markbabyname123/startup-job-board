@@ -18,7 +18,7 @@ Data lives in the `BOARD` KV namespace on the same Cloudflare account (free tier
 
 Every job ever seen is stored with `firstSeen` and `lastSeen` from official data only. When a successful fetch no longer includes a job, it is marked `closed` (not on a failed fetch). Closed job pages say the role is closed, never show Apply, and link to the company’s careers or the official source. Open employer-ATS jobs may include JobPosting structured data; aggregator-sourced jobs do not (several feeds forbid Google Jobs syndication). Thin pages use `noindex`. Archives prune closed roles after 12 months, with caps of 1,000 jobs per company and 8,000 overall.
 
-Crawlable routes: `/companies`, `/companies/{slug}`, `/roles`, `/roles/{slug}`, `/jobs/{company}/{slug}`, `/sources`.
+Crawlable routes: `/companies`, `/companies/{slug}`, `/roles`, `/roles/{slug}`, `/jobs/{company}/{slug}`, `/sources`, `/guides` and guide articles, `/industries` and industry collections, `/funding` and funding profiles, `/blog` and blog articles, `/locations` and city/remote landings.
 
 ## Sources
 
@@ -32,7 +32,7 @@ Used (official public APIs or RSS, with required attribution and a link to the o
 - Himalayas (official public RSS of the latest 100 jobs; not the full API dump)
 - Jobicy (public API; “Jobs powered by Jobicy”; Jobicy URLs preserved)
 
-Not used: Arbeitnow (terms appear to restrict public display; Germany-focused); LinkedIn, Wellfound, Indeed, Glassdoor, and Crunchbase (no licensed public aggregation; scraping forbidden); api.ycombinator.com (robots.txt Disallow: /); yc-oss dump (no published license); Product Hunt (API key required); SEC Form D (no reliable careers URLs).
+Not used: Arbeitnow (terms appear to restrict public display; Germany-focused); LinkedIn, Wellfound, Indeed, Glassdoor, and Crunchbase (no licensed public aggregation; scraping forbidden); api.ycombinator.com (robots.txt Disallow: /); yc-oss dump (no published license); Product Hunt (API key required). SEC Form D filings are public, but company names are not auto-matched to EDGAR (too many false positives, and it would not fit the free request budget), so funding amounts and raise dates are shown only when a source already in our data states them.
 
 ## Deploy ($0)
 
@@ -49,3 +49,7 @@ Custom domain: https://startupjobsusa.com/ (Cloudflare Registrar, attached to th
 - `public/` — static homepage, robots.txt
 - `src/` — Worker, refresh, archive pages
 - `scripts/build_site.py` — optional local snapshot rebuild (does not replace the cron)
+
+## Pay, stage, and job descriptions
+
+Salary ranges appear only when an official source states an annual USD figure. Job pages include a sanitized official description when the employer API provides one. JobPosting JSON-LD is used only for open employer-ATS roles that have a real full description and a posted date; closed roles never get that markup.

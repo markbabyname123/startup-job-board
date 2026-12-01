@@ -1,4 +1,4 @@
-import { SITE, htmlEscape, slugify, companySlug, DEPT_SLUGS, allowsJobPostingSchema, careersUrl, formatEt } from "./board.js";
+import { SITE, htmlEscape, slugify, companySlug, DEPT_SLUGS, allowsJobPostingSchema, careersUrl, formatEt, isSubstantialDesc, stripHtml } from "./board.js";
 
 const CSS = `
 :root{--bg:#fff;--ink:#0b1220;--muted:#667085;--border:#e6e8ec;--accent:#1d4ed8;--soft:#eff4ff;--green:#067647;--greenbg:#ecfdf3;--warn:#b54708;--warnbg:#fffaeb}
@@ -20,6 +20,18 @@ h1{font-size:28px;letter-spacing:-.03em;margin:24px 0 8px}h2{font-size:18px;marg
 .notice{background:var(--warnbg);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin:16px 0}
 footer{border-top:1px solid var(--border);margin-top:40px;padding:20px 0 32px;color:var(--muted);font-size:13px}
 .grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.prose p{margin:0 0 14px}.prose h2{margin:28px 0 10px;font-size:20px}.prose h3{margin:20px 0 8px;font-size:16px}
+.prose ul,.prose ol{margin:0 0 14px;padding-left:22px}.prose li{margin:0 0 6px}
+.job-body{max-width:760px}.job-body p,.job-body li{font-size:15.5px}
+.meta-grid{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:14px}
+th,td{text-align:left;border-bottom:1px solid var(--border);padding:8px 6px;vertical-align:top}
+.hub a.card{color:inherit;display:block}.disclaimer{font-size:13px;color:var(--muted);margin:18px 0}
+footer .cols{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:16px}
+footer h4{margin:0 0 8px;color:var(--ink);font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+footer a{display:block;margin:0 0 6px;color:var(--muted)}
+nav a{margin-left:12px}
+@media(max-width:720px){nav a{margin-left:8px;font-size:13px}}
 `;
 
 export function layout({ title, description, path, robots, jsonLd, body, canonical }) {
@@ -48,14 +60,41 @@ ${ld}
 <header><div class="wrap row">
   <a class="brand" href="/">Start<em>board</em></a>
   <nav>
-    <a href="/">Open jobs</a>
+    <a href="/">Jobs</a>
     <a href="/companies">Companies</a>
-    <a href="/roles">Roles</a>
+    <a href="/locations">Locations</a>
+    <a href="/industries">Industries</a>
+    <a href="/funding">Funding</a>
+    <a href="/guides">Guides</a>
+    <a href="/blog">Blog</a>
     <a href="/sources">Sources</a>
   </nav>
 </div></header>
 <main class="wrap">${body}</main>
-<footer><div class="wrap">USA-only startup jobs from official employer boards and public feeds that allow reuse with attribution. Closed roles are kept as an archive and are clearly marked. <a href="/sources">Sources and terms</a>.</div></footer>
+<footer><div class="wrap">
+  <div class="cols">
+    <div><h4>Explore</h4>
+      <a href="/">Open jobs</a><a href="/companies">Companies</a><a href="/roles">Jobs by role</a>
+      <a href="/locations">Locations</a><a href="/locations/remote">Remote (US)</a>
+      <a href="/guides/startup-jobs-with-no-experience">Jobs with no experience</a></div>
+    <div><h4>Industries</h4>
+      <a href="/industries">Industry jobs</a>
+      <a href="/industries/ai-startups-hiring-engineers">AI engineering</a>
+      <a href="/industries/remote-fintech-startup-jobs">Remote fintech</a>
+      <a href="/industries/highest-paying-startup-sales-jobs">Sales (stated pay)</a>
+      <a href="/industries/product-management-careers">Product management</a></div>
+    <div><h4>Funding &amp; guides</h4>
+      <a href="/funding">Funding and profiles</a>
+      <a href="/funding/newly-funded-hiring">Newly funded hiring</a>
+      <a href="/guides">Career guides</a>
+      <a href="/guides/startup-equity-and-stock-options">Startup equity</a>
+      <a href="/blog">Blog</a></div>
+    <div><h4>About</h4>
+      <a href="/sources">Sources and terms</a>
+      <a href="/blog/startup-jobs-that-pay-over-150k">Jobs over $150k (stated)</a>
+      <p style="margin:10px 0 0">USA-only roles from official boards and attributed public feeds. Closed roles stay in the archive and are labeled. We never invent salaries, funding, or job facts.</p></div>
+  </div>
+</div></footer>
 </body></html>`;
 }
 
@@ -69,9 +108,12 @@ export function jobCard(j) {
   const when = j.status === "closed"
     ? `Last seen ${htmlEscape((j.lastSeen || "").slice(0, 10))}`
     : (j.publishedAt ? `Posted ${htmlEscape(String(j.publishedAt).slice(0, 10))}` : "");
+  const pay = j.salText ? `<span class="pill">${htmlEscape(j.salText)} (stated)</span>` : "";
+  const co = j.companySlug ? `/companies/${encodeURIComponent(j.companySlug)}` : "";
+  const coLink = co ? `<a href="${co}">${htmlEscape(j.company)}</a>` : htmlEscape(j.company);
   return `<article class="card">
     <h3><a href="${jobHref(j)}">${htmlEscape(j.title)}</a></h3>
-    <div class="meta">${htmlEscape(j.company)} · ${htmlEscape(j.location || "")} · ${htmlEscape(j.workplace || "")} ${st} ${src}</div>
+    <div class="meta">${coLink} · ${htmlEscape(j.location || "")} · ${htmlEscape(j.workplace || "")} ${st} ${src} ${pay}</div>
     <div class="meta">${htmlEscape(when)}</div>
   </article>`;
 }
@@ -139,56 +181,93 @@ export function renderRolePage(dept, jobs, generatedAtEt) {
   });
 }
 
-export function renderJobPage(job, allForCompany) {
+export function renderJobPage(job, allForCompany, related) {
   const closed = job.status === "closed";
   const title = closed
     ? `${job.title} at ${job.company} (closed) — Startboard`
     : `${job.title} at ${job.company} — Startboard`;
   const description = closed
     ? `This ${job.company} role is closed. It was last seen in ${job.source} on ${(job.lastSeen || "").slice(0, 10)}. Official data only.`
-    : `${job.title} at ${job.company} (${job.location}). Source: ${job.source}. Apply on the official posting.`;
+    : `${job.title} at ${job.company} (${job.location || "United States"}). Source: ${job.source}. Apply on the official posting.`;
   const careers = careersUrl(job.company, allForCompany || [job]);
   const first = (job.firstSeen || "").slice(0, 10);
   const last = (job.lastSeen || "").slice(0, 10);
+  const posted = (job.publishedAt || job.firstSeen || "").slice(0, 10);
+  const applyUrl = job.applyUrl || job.sourceUrl || careers;
+  const applyLabel = job.source === "Remote OK" ? "View official posting on Remote OK" : "Apply on the official posting";
+  const fullHtml = job.descHtml && isSubstantialDesc(job.descHtml) ? job.descHtml : "";
+  const descBlock = closed
+    ? ""
+    : (fullHtml
+      ? `<div class="job-body">${fullHtml}</div>`
+      : `<p>${htmlEscape(job.desc || "The official posting has the full description. Startboard does not invent job details.")}</p>
+         <p class="meta">A longer official description is shown here when the source API provides one. Open the posting for the complete listing.</p>`);
+
   const closedLine = closed
     ? `<div class="notice"><strong>This role is closed.</strong> It is no longer in the official live feed. First seen ${htmlEscape(first) || "—"}; last seen in ${htmlEscape(job.source)} on ${htmlEscape(last) || "—"}.${job.closedAt ? ` Marked closed on ${htmlEscape(String(job.closedAt).slice(0,10))}.` : ""} Do not apply here — check the company's careers page for current openings.</div>
        <a class="btn ghost" href="${htmlEscape(careers)}" rel="noopener">View company careers / source</a>`
-    : `<p>${htmlEscape(job.desc || "")}</p>
-       <a class="btn" href="${htmlEscape(job.applyUrl || job.sourceUrl)}" rel="${job.sourceKind === "aggregator" ? "noopener" : "noopener"}">${job.source === "Remote OK" ? "View official posting on Remote OK" : "Apply on the official posting"}</a>
-       <p class="meta" style="margin-top:10px">Source: ${htmlEscape(job.source)}. This board does not host applications.</p>
-       ${job.source === "Jobicy" ? '<p class="meta">Jobs powered by Jobicy</p>' : ""}`;
+    : `${descBlock}
+       <h2>How to apply</h2>
+       <p>Startboard does not host applications. Use the official posting to apply.</p>
+       <a class="btn" href="${htmlEscape(applyUrl)}" rel="noopener">${htmlEscape(applyLabel)}</a>
+       <p class="meta" style="margin-top:10px">Source: ${htmlEscape(job.source)}. ${job.source === "Jobicy" ? "Jobs powered by Jobicy. " : ""}Always confirm details on the official page.</p>`;
+
+  const payLine = job.salText
+    ? `<span class="pill">${htmlEscape(job.salText)} (stated by source)</span>`
+    : `<span class="pill">Pay not stated in the source feed</span>`;
 
   let jsonLd = null;
-  if (!closed && allowsJobPostingSchema(job.sourceKind) && job.applyUrl) {
-    const loc = {
-      "@type": "Place",
-      address: { "@type": "PostalAddress", addressCountry: "US", addressLocality: job.location || "United States" },
-    };
+  const datePosted = posted || "";
+  if (!closed && allowsJobPostingSchema(job.sourceKind) && applyUrl && datePosted && fullHtml && isSubstantialDesc(fullHtml)) {
+    const employment = String(job.type || "Full-time").toUpperCase().replace(/[\s-]+/g, "_");
     jsonLd = {
       "@context": "https://schema.org",
       "@type": "JobPosting",
       title: job.title,
-      description: job.desc || job.title,
-      datePosted: (job.publishedAt || job.firstSeen || "").slice(0, 10) || undefined,
-      employmentType: "FULL_TIME",
+      description: fullHtml,
+      datePosted,
+      employmentType: employment || "FULL_TIME",
       hiringOrganization: { "@type": "Organization", name: job.company },
-      jobLocation: loc,
       url: SITE + `/jobs/${job.companySlug}/${job.slug}`,
       directApply: false,
+      identifier: { "@type": "PropertyValue", name: job.source || "Startboard", value: job.id },
     };
     if (job.workplace === "Remote") {
       jsonLd.jobLocationType = "TELECOMMUTE";
       jsonLd.applicantLocationRequirements = { "@type": "Country", name: "United States" };
+      if (job.location && !/^remote/i.test(job.location)) {
+        jsonLd.jobLocation = { "@type": "Place", address: { "@type": "PostalAddress", addressCountry: "US", addressLocality: job.location } };
+      }
+    } else {
+      jsonLd.jobLocation = { "@type": "Place", address: { "@type": "PostalAddress", addressCountry: "US", addressLocality: job.location || "United States" } };
+    }
+    if (job.salMin || job.salMax) {
+      const min = (job.salMin || job.salMax) * 1000;
+      const max = (job.salMax || job.salMin) * 1000;
+      jsonLd.baseSalary = {
+        "@type": "MonetaryAmount",
+        currency: "USD",
+        value: { "@type": "QuantitativeValue", minValue: min, maxValue: max, unitText: "YEAR" },
+      };
     }
   }
 
+  const similar = (related || []).filter((j) => (j.status || "open") === "open").slice(0, 6);
+  const similarBlock = similar.length
+    ? `<h2>Similar open roles</h2>${similar.map(jobCard).join("")}`
+    : "";
+
   const body = `<p class="meta"><a href="/companies/${encodeURIComponent(job.companySlug)}">${htmlEscape(job.company)}</a> · ${htmlEscape(job.location || "")} · ${htmlEscape(job.dept || "")}
     ${closed ? '<span class="pill closed">Closed</span>' : '<span class="pill open">Open</span>'}
+    <span class="pill">${htmlEscape(job.workplace || "")}</span>
     <span class="pill">${htmlEscape(job.source)}</span>
-    ${job.stage ? `<span class="pill">${htmlEscape(job.stage)}</span>` : ""}</p>
+    ${job.stage ? `<span class="pill">Stage as stated: ${htmlEscape(job.stage)}</span>` : ""}
+    ${payLine}</p>
     <h1>${htmlEscape(job.title)}</h1>
+    <p class="meta">Posted / first seen ${htmlEscape(posted || first) || "—"}${last ? ` · Last seen ${htmlEscape(last)}` : ""} · <a href="${htmlEscape(careers)}">Company careers page</a></p>
     ${closedLine}
-    <p class="meta">First seen ${htmlEscape(first) || "—"}${last ? ` · Last seen ${htmlEscape(last)}` : ""}</p>`;
+    ${similarBlock}
+    <p class="disclaimer">Facts on this page come from the named official source. We do not invent salary, location, or job requirements.</p>`;
 
   return layout({
     title, description,
@@ -212,7 +291,7 @@ export function renderSourcesPage() {
       <li><strong>Jobicy</strong> — public API. Listings preserve the Jobicy URL. Jobs powered by Jobicy.</li>
     </ul>
     <h2>Not used</h2>
-    <p>LinkedIn, Wellfound, Indeed, Glassdoor, and Crunchbase are not scraped or reused. Arbeitnow is not used (terms appear to restrict public display, and the board is Germany-focused). The YC directory website and api.ycombinator.com are not fetched (the API’s robots.txt disallows all user-agents). Product Hunt is not used (official API requires a key). SEC Form D filings are public but are not a useful careers-page source here.</p>`;
+    <p>LinkedIn, Wellfound, Indeed, Glassdoor, and Crunchbase are not scraped or reused. Arbeitnow is not used (terms appear to restrict public display, and the board is Germany-focused). The YC directory website and api.ycombinator.com are not fetched (the API’s robots.txt disallows all user-agents). Product Hunt is not used (official API requires a key). SEC Form D filings are public, but we do not match company names to EDGAR filings automatically (false positives are too easy, and the lookup would not fit the free-plan request budget). Funding amounts, investors, and raise dates are shown only when a source already in our data states them, with an as-of date. Stage labels such as Seed, Series A, or a YC batch appear only when the source stated them (for example a Hacker News hiring comment).</p>`;
   return layout({
     title: "Sources and terms — Startboard",
     description: "Official public APIs and feeds used by Startboard, with attribution rules and sources that are not used.",
@@ -231,6 +310,34 @@ export function buildSitemap(openHomeLastmod, companies, jobs) {
   add("/companies", openHomeLastmod, "daily", "0.8");
   add("/roles", openHomeLastmod, "daily", "0.8");
   add("/sources", openHomeLastmod, "weekly", "0.4");
+  add("/guides", openHomeLastmod, "weekly", "0.7");
+  add("/guides/startup-jobs-with-no-experience", openHomeLastmod, "daily", "0.7");
+  add("/guides/startup-equity-and-stock-options", openHomeLastmod, "weekly", "0.7");
+  add("/industries", openHomeLastmod, "daily", "0.7");
+  add("/industries/ai-startups-hiring-engineers", openHomeLastmod, "daily", "0.7");
+  add("/industries/remote-fintech-startup-jobs", openHomeLastmod, "daily", "0.7");
+  add("/industries/highest-paying-startup-sales-jobs", openHomeLastmod, "daily", "0.7");
+  add("/industries/product-management-careers", openHomeLastmod, "daily", "0.7");
+  add("/funding", openHomeLastmod, "daily", "0.7");
+  add("/funding/raised-this-month", openHomeLastmod, "daily", "0.6");
+  add("/funding/newly-funded-hiring", openHomeLastmod, "daily", "0.7");
+  add("/funding/backed-by-major-vc", openHomeLastmod, "daily", "0.7");
+  add("/funding/emerging-american-startups", openHomeLastmod, "daily", "0.7");
+  add("/blog", openHomeLastmod, "weekly", "0.7");
+  add("/blog/best-startups-to-work-for-in-america", openHomeLastmod, "weekly", "0.7");
+  add("/blog/startup-jobs-that-pay-over-150k", openHomeLastmod, "daily", "0.7");
+  add("/blog/how-to-find-startup-jobs-before-everyone-else", openHomeLastmod, "weekly", "0.7");
+  add("/blog/working-at-a-startup-vs-a-big-corporation", openHomeLastmod, "weekly", "0.6");
+  add("/blog/do-startup-employees-get-equity", openHomeLastmod, "weekly", "0.6");
+  add("/blog/best-cities-for-startup-jobs-in-america", openHomeLastmod, "daily", "0.7");
+  add("/blog/highest-paying-startup-engineering-jobs", openHomeLastmod, "daily", "0.7");
+  add("/blog/best-fintech-startups-to-work-for", openHomeLastmod, "daily", "0.7");
+  add("/blog/startups-that-recently-raised-series-a-funding", openHomeLastmod, "daily", "0.7");
+  add("/blog/how-to-negotiate-startup-job-offers", openHomeLastmod, "weekly", "0.6");
+  add("/blog/where-to-find-remote-ai-jobs", openHomeLastmod, "daily", "0.7");
+  add("/locations", openHomeLastmod, "daily", "0.8");
+  const metroSlugs = ["remote","new-york-city","san-francisco","los-angeles","seattle","boston","austin","chicago","denver","miami","washington-dc","atlanta","dallas","houston","philadelphia","san-diego","portland","minneapolis","phoenix","raleigh","nashville","salt-lake-city","detroit","pittsburgh","columbus","tampa","charlotte","san-jose"];
+  for (const sl of metroSlugs) add(`/locations/${sl}`, openHomeLastmod, "daily", "0.7");
   for (const slug of Object.values(DEPT_SLUGS)) add(`/roles/${slug}`, openHomeLastmod, "daily", "0.6");
   const seenCo = new Set();
   for (const c of companies || []) {

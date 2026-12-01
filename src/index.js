@@ -6,11 +6,21 @@ import {
   jobsFromRemotive, jobsFromRemoteOK, jobsFromWwrItems, jobsFromHimalayasItems,
   jobsFromJobicy, jobsFromHnComments, capNewest, sortNewest, dedupeJobs,
   mergeArchive, formatEt, isoDate, companySlug, DEPT_SLUGS, daysFrom,
+  slimSnapshotJob,
 } from "./board.js";
 import {
   renderCompaniesIndex, renderCompanyPage, renderRolesIndex, renderRolePage,
   renderJobPage, renderSourcesPage, buildSitemap,
 } from "./pages.js";
+import {
+  renderGuidesIndex, renderEntryLevelPage, renderEquityGuide,
+  renderIndustriesHub, renderAiEngineersPage, renderRemoteFintechPage,
+  renderSalesPayPage, renderPmPage, renderFundingHub, renderRaisedThisMonth,
+  renderNewlyFundedHiring, renderMajorVcPage, renderEmergingPage,
+} from "./content.js";
+import { renderBlogIndex, renderBlogPost } from "./blog.js";
+import { renderLocationsHub, renderLocationPage } from "./locations.js";
+import { similarJobs } from "./filters.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120" };
 const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=120" };
@@ -452,7 +462,7 @@ async function rebuildSnapshot(env, note) {
     generatedAt: isoDate(now),
     generatedAtEt: formatEt(now),
     count: open.length,
-    jobs: open,
+    jobs: open.map(slimSnapshotJob),
     feeds: status,
     note: note || {},
   };
@@ -464,6 +474,34 @@ async function rebuildSnapshot(env, note) {
   await env.BOARD.put("sitemap", sm);
   return { count: open.length, companies: companyList.length };
 }
+
+
+function applySalaryIndex(jobs, idx) {
+  if (!idx || !jobs) return jobs;
+  const byUrl = idx.byUrl || {};
+  const byKey = idx.byKey || {};
+  for (const j of jobs) {
+    if (j.salMin || j.salMax) continue;
+    const u = String(j.applyUrl || j.sourceUrl || "").replace(/\/+$/, "").toLowerCase();
+    const k = String(j.company || "").trim().toLowerCase() + "|" + String(j.title || "").trim().toLowerCase();
+    const pay = (u && byUrl[u]) || byKey[k];
+    if (pay) {
+      j.salMin = pay.salMin;
+      j.salMax = pay.salMax;
+      j.salText = pay.salText;
+    }
+  }
+  return jobs;
+}
+
+async function loadSnapJobs(env) {
+  const snap = await kvJson(env, "snapshot", { jobs: [], generatedAtEt: "" });
+  const idx = await kvJson(env, "salaryIndex", null);
+  if (idx) applySalaryIndex(snap.jobs || [], idx);
+  return snap;
+}
+
+const EXTRA_SITEMAP_PATHS = ["/guides","/guides/startup-jobs-with-no-experience","/guides/startup-equity-and-stock-options","/industries","/industries/ai-startups-hiring-engineers","/industries/remote-fintech-startup-jobs","/industries/highest-paying-startup-sales-jobs","/industries/product-management-careers","/funding","/funding/raised-this-month","/funding/newly-funded-hiring","/funding/backed-by-major-vc","/funding/emerging-american-startups","/blog","/blog/best-startups-to-work-for-in-america","/blog/startup-jobs-that-pay-over-150k","/blog/how-to-find-startup-jobs-before-everyone-else","/blog/working-at-a-startup-vs-a-big-corporation","/blog/do-startup-employees-get-equity","/blog/best-cities-for-startup-jobs-in-america","/blog/highest-paying-startup-engineering-jobs","/blog/best-fintech-startups-to-work-for","/blog/startups-that-recently-raised-series-a-funding","/blog/how-to-negotiate-startup-job-offers","/blog/where-to-find-remote-ai-jobs","/locations","/locations/remote","/locations/new-york-city","/locations/san-francisco","/locations/los-angeles","/locations/seattle","/locations/boston","/locations/austin","/locations/chicago","/locations/denver","/locations/miami","/locations/washington-dc","/locations/atlanta","/locations/dallas","/locations/houston","/locations/philadelphia","/locations/san-diego","/locations/portland","/locations/minneapolis","/locations/phoenix","/locations/raleigh","/locations/nashville","/locations/salt-lake-city","/locations/detroit","/locations/pittsburgh","/locations/columbus","/locations/tampa","/locations/charlotte","/locations/san-jose"];
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
@@ -486,15 +524,24 @@ async function handlePages(request, env) {
   const path = url.pathname.replace(/\/+$/, "") || "/";
 
   if (path === "/snapshot.json" || path === "/jobs.json") {
-    const snap = await kvJson(env, "snapshot", null);
-    if (!snap) return json({ generatedAt: null, count: 0, jobs: [], error: "Snapshot not ready yet; scheduled refresh is running." }, 503);
-    return json(snap);
+    // Serve the stored JSON string as-is to avoid a costly parse/stringify on every homepage load.
+    const raw = await env.BOARD.get("snapshot");
+    if (!raw) return json({ generatedAt: null, count: 0, jobs: [], error: "Snapshot not ready yet; scheduled refresh is running." }, 503);
+    return new Response(raw, { headers: JSON_HEADERS });
+  }
+  if (path === "/salaries.json") {
+    const raw = await env.BOARD.get("salaryIndex");
+    return new Response(raw || "{\"byUrl\":{},\"byKey\":{}}", { headers: JSON_HEADERS });
   }
   if (path === "/sitemap.xml") {
-    const sm = await env.BOARD.get("sitemap");
-    if (sm) return new Response(sm, { headers: XML_HEADERS });
-    const fallback = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE}/</loc></url></urlset>`;
-    return new Response(fallback, { headers: XML_HEADERS });
+    let sm = await env.BOARD.get("sitemap");
+    if (!sm) sm = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE}/</loc></url></urlset>`;
+    if (!sm.includes("/blog/startup-jobs-that-pay-over-150k")) {
+      const lastmod = (new Date()).toISOString().slice(0, 10);
+      const extra = EXTRA_SITEMAP_PATHS.map((loc) => `  <url><loc>${SITE}${loc}</loc><lastmod>${lastmod}</lastmod><changefreq>daily</changefreq><priority>0.7</priority></url>`).join("\n");
+      sm = sm.replace("</urlset>", extra + "\n</urlset>");
+    }
+    return new Response(sm, { headers: XML_HEADERS });
   }
   if (path === "/sources") return new Response(renderSourcesPage(), { headers: HTML_HEADERS });
 
@@ -544,7 +591,86 @@ async function handlePages(request, env) {
     const job = jobs.find((j) => j.slug === jslug && ((j.companySlug || companySlug(j.company)) === cslug));
     if (!job) return new Response(layout404(), { status: 404, headers: HTML_HEADERS });
     const sameCo = jobs.filter((j) => (j.companySlug || companySlug(j.company)) === cslug);
-    return new Response(renderJobPage(job, sameCo), { headers: HTML_HEADERS });
+    const pool = (cat.jobs || []).concat(sameCo);
+    const related = similarJobs(job, pool, 6);
+    return new Response(renderJobPage(job, sameCo, related), { headers: HTML_HEADERS });
+  }
+
+  const snapForPages = async () => await loadSnapJobs(env);
+
+  if (path === "/guides") {
+    const snap = await snapForPages();
+    return new Response(renderGuidesIndex(snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  if (path === "/guides/startup-jobs-with-no-experience") {
+    const snap = await snapForPages();
+    return new Response(renderEntryLevelPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  if (path === "/guides/startup-equity-and-stock-options") {
+    const snap = await snapForPages();
+    return new Response(renderEquityGuide(snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  if (path === "/industries") {
+    const snap = await snapForPages();
+    return new Response(renderIndustriesHub(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  if (path === "/industries/ai-startups-hiring-engineers") {
+    const snap = await snapForPages();
+    return new Response(renderAiEngineersPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  if (path === "/industries/remote-fintech-startup-jobs") {
+    const snap = await snapForPages();
+    return new Response(renderRemoteFintechPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  if (path === "/industries/highest-paying-startup-sales-jobs") {
+    const snap = await snapForPages();
+    return new Response(renderSalesPayPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  if (path === "/industries/product-management-careers") {
+    const snap = await snapForPages();
+    return new Response(renderPmPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  if (path === "/funding") {
+    const snap = await snapForPages();
+    return new Response(renderFundingHub(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  if (path === "/funding/raised-this-month") {
+    const snap = await snapForPages();
+    return new Response(renderRaisedThisMonth(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  if (path === "/funding/newly-funded-hiring") {
+    const snap = await snapForPages();
+    return new Response(renderNewlyFundedHiring(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  if (path === "/funding/backed-by-major-vc") {
+    const snap = await snapForPages();
+    return new Response(renderMajorVcPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  if (path === "/funding/emerging-american-startups") {
+    const snap = await snapForPages();
+    return new Response(renderEmergingPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  if (path === "/blog") {
+    const snap = await snapForPages();
+    return new Response(renderBlogIndex(snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  const blog = path.match(/^\/blog\/([a-z0-9-]+)$/);
+  if (blog) {
+    const snap = await snapForPages();
+    const html = renderBlogPost(blog[1], snap.jobs || [], snap.generatedAtEt);
+    if (!html) return new Response(layout404(), { status: 404, headers: HTML_HEADERS });
+    return new Response(html, { headers: HTML_HEADERS });
+  }
+  if (path === "/locations") {
+    const snap = await snapForPages();
+    return new Response(renderLocationsHub(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  const loc = path.match(/^\/locations\/([a-z0-9-]+)$/);
+  if (loc) {
+    const snap = await snapForPages();
+    const html = renderLocationPage(loc[1], snap.jobs || [], snap.generatedAtEt);
+    if (!html) return new Response(layout404(), { status: 404, headers: HTML_HEADERS });
+    return new Response(html, { headers: HTML_HEADERS });
   }
   return null;
 }
@@ -568,7 +694,14 @@ export default {
         });
       }
       const path = url.pathname;
-      if (path === "/snapshot.json" || path === "/jobs.json" || path === "/sitemap.xml" || path.startsWith("/companies") || path.startsWith("/roles") || path.startsWith("/jobs/") || path === "/sources") {
+      // Google Search Console account-level HTML file must be served at this exact URL (200, no .html rewrite).
+      if (path === "/googlea5fec50d95725a24.html") {
+        return new Response("google-site-verification: googlea5fec50d95725a24.html\n", {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },
+        });
+      }
+      if (path === "/snapshot.json" || path === "/jobs.json" || path === "/salaries.json" || path === "/sitemap.xml" || path.startsWith("/companies") || path.startsWith("/roles") || path.startsWith("/jobs/") || path === "/sources" || path.startsWith("/guides") || path.startsWith("/industries") || path.startsWith("/funding") || path.startsWith("/blog") || path.startsWith("/locations")) {
         const page = await handlePages(request, env);
         if (page) {
           if ((path === "/snapshot.json" || path === "/jobs.json") && page.status === 503) {

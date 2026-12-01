@@ -215,6 +215,189 @@ export function htmlEscape(s) {
     .replace(/"/g, "&quot;");
 }
 
+
+export const DESC_HTML_MAX = 8000;
+export const SNAPSHOT_DESC_MAX = 280;
+
+/** Sanitize official job HTML for safe rendering. Scripts, forms, and event handlers are dropped. */
+export function sanitizeJobHtml(input, max = DESC_HTML_MAX) {
+  let s = String(input || "");
+  if (!s.trim()) return "";
+  s = s
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<\/?(iframe|object|embed|form|input|button|textarea|select|meta|link|base|svg|math|video|audio)[^>]*>/gi, "");
+  s = s.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+  const allowed = new Set(["p", "br", "ul", "ol", "li", "strong", "b", "em", "i", "a", "h2", "h3", "h4", "blockquote", "pre", "code"]);
+  s = s.replace(/<\/?([a-zA-Z0-9]+)(\s[^>]*)?>/g, (m, tag) => {
+    const name = String(tag).toLowerCase();
+    const close = m.startsWith("</");
+    if (!allowed.has(name)) return "";
+    if (name === "br") return "<br>";
+    if (close) return "</" + name + ">";
+    if (name === "a") {
+      const href = (m.match(/href\s*=\s*["']([^"']+)["']/i) || [])[1] || "";
+      if (!/^https?:\/\//i.test(href)) return "<span>";
+      return `<a href="${htmlEscape(href)}" rel="nofollow noopener noreferrer" target="_blank">`;
+    }
+    return "<" + name + ">";
+  });
+  s = s.replace(/(<br>\s*){3,}/g, "<br><br>").replace(/(<p>\s*<\/p>)+/g, "");
+  if (s.length > max) s = s.slice(0, max) + "…";
+  return s.trim();
+}
+
+export function htmlToSafeParagraphs(text) {
+  const t = stripHtml(text);
+  if (!t) return "";
+  return t.split(/\n{2,}/).map((p) => `<p>${htmlEscape(p.trim())}</p>`).join("");
+}
+
+/** True when we have a real official description, not the short fallback line. */
+export function isSubstantialDesc(htmlOrText) {
+  const t = stripHtml(htmlOrText || "");
+  if (t.length < 400) return false;
+  if (/^listed on /i.test(t) && t.length < 500) return false;
+  return true;
+}
+
+/**
+ * Parse a stated salary into annual USD thousands (salMin / salMax).
+ * Returns null unless the source states an annual USD (or clearly annual) figure.
+ * Hourly, monthly, weekly, daily, and OTE-only figures are left out (not converted).
+ * Non-USD currencies are left out.
+ */
+export function extractSalary(partial) {
+  if (!partial || typeof partial !== "object") return null;
+  const fromAshby = salaryFromAshby(partial.compensation || partial);
+  if (fromAshby) return fromAshby;
+  const currency = String(partial.salaryCurrency || partial.currencyCode || partial.currency || "USD").toUpperCase();
+  const period = String(partial.salaryPeriod || partial.interval || "").toLowerCase();
+  const minN = firstNumber(partial.salMin || partial.salary_min || partial.salaryMin || partial.minValue);
+  const maxN = firstNumber(partial.salMax || partial.salary_max || partial.salaryMax || partial.maxValue);
+  if ((minN || maxN) && isAnnualUsdPeriod(period, currency, minN, maxN)) {
+    return packSalary(minN, maxN, currency);
+  }
+  const text = [
+    partial.salText, partial.salary, partial.salaryRange, partial.compensationTierSummary,
+    partial.scrapeableCompensationSalarySummary,
+  ].filter(Boolean).join(" ");
+  return salaryFromText(text);
+}
+
+function firstNumber(v) {
+  if (v == null || v === "") return 0;
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  const n = Number(String(v).replace(/,/g, ""));
+  return Number.isFinite(n) ? n : 0;
+}
+
+function isAnnualUsdPeriod(period, currency, minN, maxN) {
+  if (currency && currency !== "USD" && currency !== "US$" && currency !== "$") return false;
+  if (period && /hour|hourly|hr\b|month|monthly|mo\b|week|weekly|day|daily|bi-?week/i.test(period)) return false;
+  // numeric fields with no period: treat as annual USD only when values look like annual pay (or already in thousands)
+  const hi = maxN || minN;
+  if (!hi) return false;
+  if (hi >= 15 && hi <= 1200 && hi < 10000) {
+    // already thousands, e.g. 150 meaning $150k — only accept if a sibling value confirms, else assume dollars if >= 15000 path missed
+    // we prefer dollars (>= 15000). If value is 80-1200 it might be thousands already; packSalary handles both.
+    return true;
+  }
+  return hi >= 15000 && hi <= 1000000;
+}
+
+function salaryFromAshby(comp) {
+  if (!comp || typeof comp !== "object") return null;
+  const parts = [];
+  const walk = (node) => {
+    if (!node) return;
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    if (typeof node !== "object") return;
+    if (String(node.compensationType || "").toLowerCase() === "salary" || String(node.compensationType || "").toLowerCase() === "base_salary") {
+      parts.push(node);
+    }
+    if (node.components) walk(node.components);
+    if (node.summaryComponents) walk(node.summaryComponents);
+    if (node.compensationTiers) walk(node.compensationTiers);
+  };
+  walk(comp);
+  if (!parts.length && (comp.minValue || comp.maxValue) && /year|annual|none|^$/i.test(String(comp.interval || ""))) parts.push(comp);
+  for (const p of parts) {
+    const interval = String(p.interval || "");
+    if (interval && !/year|annual|1 year|none|^$/i.test(interval)) continue;
+    if (interval && /hour|month|week|day/i.test(interval)) continue;
+    const cur = String(p.currencyCode || p.currency || "USD").toUpperCase();
+    if (cur && cur !== "USD" && cur !== "US$") continue;
+    const packed = packSalary(firstNumber(p.minValue), firstNumber(p.maxValue), "USD");
+    if (packed) return packed;
+  }
+  if (comp.scrapeableCompensationSalarySummary) return salaryFromText(comp.scrapeableCompensationSalarySummary);
+  if (comp.compensationTierSummary) return salaryFromText(String(comp.compensationTierSummary).split("•")[0]);
+  return null;
+}
+
+export function salaryFromText(raw) {
+  const s = String(raw || "").replace(/\u00a0/g, " ").replace(/\u2013|\u2014|\u2212/g, "-").trim();
+  if (!s) return null;
+  if (/\b(ote|on[- ]target)\b/i.test(s) && !/\bsalary\b|\bbase\b/i.test(s)) return null;
+  if (/\/\s*(hr|hour|mo|month|week|wk|day)\b/i.test(s) || /\bper\s+(hour|hr|month|week|day)\b/i.test(s) || /\b(hourly|monthly|weekly)\b/i.test(s)) return null;
+  if (/\b(eur|gbp|cad|aud|inr|sgd|£|€|C\$|A\$)\b/i.test(s) && !/\bUSD\b|US\$/i.test(s)) return null;
+  // $211.4K – $290.6K  or $170k - $200k or 150000-200000
+  const re = /\$?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|m)?(?:\s*(?:-|to|–|—)\s*\$?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|m)?)?/ig;
+  let m;
+  const hits = [];
+  while ((m = re.exec(s)) != null) {
+    const a = parseMoneyToken(m[1], m[2]);
+    const b = m[3] ? parseMoneyToken(m[3], m[4] || m[2]) : 0;
+    if (a || b) hits.push([a, b || a]);
+  }
+  if (!hits.length) return null;
+  // pick the first plausible annual range
+  for (const [a, b] of hits) {
+    const packed = packSalary(a, b, "USD");
+    if (packed) return packed;
+  }
+  return null;
+}
+
+function parseMoneyToken(num, suffix) {
+  const n = Number(String(num).replace(/,/g, ""));
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  const suf = String(suffix || "").toLowerCase();
+  if (suf === "k") return Math.round(n * 1000);
+  if (suf === "m") return Math.round(n * 1000000);
+  return n;
+}
+
+function packSalary(minN, maxN, currency) {
+  let min = Number(minN) || 0;
+  let max = Number(maxN) || 0;
+  if (!min && !max) return null;
+  if (min && !max) max = min;
+  if (max && !min) min = max;
+  if (min > max) { const t = min; min = max; max = t; }
+  // values already in thousands (15..1200)
+  if (max <= 1200 && min >= 15) {
+    min = min * 1000;
+    max = max * 1000;
+  }
+  if (min < 15000 || max > 1000000) return null;
+  const salMin = Math.round(min / 1000);
+  const salMax = Math.round(max / 1000);
+  const salText = salMin === salMax ? `$${salMin}k` : `$${salMin}k – $${salMax}k`;
+  return { salMin, salMax, salText, salaryCurrency: currency || "USD" };
+}
+
+export function slimSnapshotJob(j) {
+  if (!j) return j;
+  const out = { ...j };
+  delete out.descHtml;
+  if (out.desc && out.desc.length > SNAPSHOT_DESC_MAX) out.desc = out.desc.slice(0, SNAPSHOT_DESC_MAX) + "…";
+  return out;
+}
+
+
 export function formatEt(ts = Date.now()) {
   const d = new Date(ts);
   const label = d.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" })
@@ -229,8 +412,8 @@ export function isoDate(ts = Date.now()) {
 
 export function atsUrl(type, token) {
   switch (type) {
-    case "greenhouse": return `https://boards-api.greenhouse.io/v1/boards/${token}/jobs`;
-    case "ashby": return `https://api.ashbyhq.com/posting-api/job-board/${token}`;
+    case "greenhouse": return `https://boards-api.greenhouse.io/v1/boards/${token}/jobs?content=true`;
+    case "ashby": return `https://api.ashbyhq.com/posting-api/job-board/${token}?includeCompensation=true`;
     case "lever": return `https://api.lever.co/v0/postings/${token}?mode=json`;
     case "workable": return `https://apply.workable.com/api/v1/widget/accounts/${token}`;
     case "smartrecruiters": return `https://api.smartrecruiters.com/v1/companies/${token}/postings`;
@@ -283,6 +466,9 @@ export function normalizeJob(partial) {
   const sourceKind = partial.sourceKind || "ats";
   const id = makeId(company, applyUrl, title);
   const publishedAt = partial.publishedAt || null;
+  const rawDesc = partial.descHtml || partial.desc || "";
+  const descHtml = sanitizeJobHtml(rawDesc);
+  const pay = extractSalary(partial) || salaryFromText(stripHtml(rawDesc).slice(0, 2000));
   return {
     id,
     slug: `${slugify(title)}-${id.slice(0, 8)}`,
@@ -294,7 +480,11 @@ export function normalizeJob(partial) {
     type: partial.type || "Full-time",
     dept: partial.dept || normDept(`${partial.deptRaw || ""} ${title}`),
     level: partial.level || normLevel(title),
-    desc: officialDesc(company, source, partial.desc || ""),
+    desc: officialDesc(company, source, rawDesc),
+    descHtml: isSubstantialDesc(descHtml) ? descHtml : "",
+    salMin: pay ? pay.salMin : (partial.salMin || null),
+    salMax: pay ? pay.salMax : (partial.salMax || null),
+    salText: pay ? pay.salText : (partial.salText || ""),
     applyUrl,
     publishedAt,
     days: daysFrom(publishedAt),
@@ -322,6 +512,7 @@ function parseGreenhouse(company, data, source) {
       deptRaw, publishedAt: r.first_published || r.updated_at,
       source, sourceKind: "ats",
       desc: r.content || "",
+      descHtml: r.content || "",
     });
     if (j) out.push(j);
   }
@@ -341,7 +532,10 @@ function parseAshby(company, data, source) {
       applyUrl: r.jobUrl || r.applyUrl || "",
       deptRaw: r.department || r.departmentName || r.team || "",
       publishedAt: r.publishedAt, isRemote, workplaceType: r.workplaceType,
-      source, sourceKind: "ats", desc: r.descriptionPlain || "",
+      source, sourceKind: "ats",
+      desc: r.descriptionHtml || r.descriptionPlain || "",
+      descHtml: r.descriptionHtml || r.descriptionPlain || "",
+      compensation: r.compensation,
     });
     if (j) out.push(j);
   }
@@ -361,7 +555,8 @@ function parseLever(company, data, source) {
       applyUrl: r.hostedUrl || r.applyUrl || "",
       deptRaw: (r.categories && (r.categories.team || r.categories.department)) || "",
       publishedAt: r.createdAt ? new Date(r.createdAt).toISOString() : null,
-      isRemote, source, sourceKind: "ats", desc: r.descriptionPlain || r.description || "",
+      isRemote, source, sourceKind: "ats", desc: r.descriptionPlain || r.description || r.descriptionBody || "",
+      descHtml: r.description || r.descriptionBody || r.descriptionPlain || "",
     });
     if (j) out.push(j);
   }
@@ -624,7 +819,7 @@ export function extractSlimJobs(text, offset, maxBytes) {
   return { jobs, nextOffset: i, done };
 }
 
-const KEEP_KEYS = new Set(["title","location","locationName","department","departmentName","team","employmentType","workplaceType","isRemote","isListed","jobUrl","applyUrl","absolute_url","publishedAt","first_published","updated_at","id","name","text","hostedUrl","categories","address","departments","telecommuting","city","country","shortcode","url","createdAt","created_at","published_on","releasedDate","remote","content","ref","function","descriptionPlain"]);
+const KEEP_KEYS = new Set(["title","location","locationName","department","departmentName","team","employmentType","workplaceType","isRemote","isListed","jobUrl","applyUrl","absolute_url","publishedAt","first_published","updated_at","id","name","text","hostedUrl","categories","address","departments","telecommuting","city","country","shortcode","url","createdAt","created_at","published_on","releasedDate","remote","content","ref","function","descriptionPlain","descriptionHtml","description","descriptionBody","compensation","compensationTierSummary","scrapeableCompensationSalarySummary","salary","salary_min","salary_max","salaryMin","salaryMax","salaryPeriod","salaryCurrency","salaryRange","pay_input_ranges","lists"]);
 
 function readJsonObjectSlim(s, i) {
   if (s[i] !== "{") return null;
@@ -797,6 +992,7 @@ export function jobsFromRemotive(data) {
       publishedAt: r.publication_date, isRemote: true,
       source: "Remotive", sourceKind: "aggregator", sourceUrl: r.url,
       desc: r.description, type: r.job_type || "Full-time",
+      salary: r.salary, salaryCurrency: "USD",
     });
     if (j) out.push(j);
   }
@@ -818,6 +1014,7 @@ export function jobsFromRemoteOK(data) {
       applyUrl: url, deptRaw: (r.tags || []).join(" "), publishedAt: pub,
       isRemote: true, source: "Remote OK", sourceKind: "aggregator", sourceUrl: url,
       desc: r.description, type: r.type || "Full-time",
+      salary_min: r.salary_min, salary_max: r.salary_max, salaryCurrency: "USD", salaryPeriod: "yearly",
     });
     if (j) out.push(j);
   }
@@ -872,8 +1069,10 @@ export function jobsFromJobicy(data) {
       deptRaw: Array.isArray(r.jobIndustry) ? r.jobIndustry.join(" ") : (r.jobIndustry || r.category || ""),
       publishedAt: r.pubDate || r.jobPublish || r.publishedAt,
       isRemote: true, source: "Jobicy", sourceKind: "aggregator", sourceUrl: url,
-      desc: r.jobExcerpt || r.jobDescription || r.excerpt,
+      desc: r.jobDescription || r.jobExcerpt || r.excerpt,
       type: Array.isArray(r.jobType) ? r.jobType[0] : (r.jobType || "Full-time"),
+      salaryMin: r.salaryMin, salaryMax: r.salaryMax,
+      salaryCurrency: r.salaryCurrency, salaryPeriod: r.salaryPeriod,
     });
     if (j) out.push(j);
   }
