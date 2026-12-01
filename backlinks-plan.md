@@ -1,6 +1,6 @@
 # Backlinks plan for startupjobsusa.com
 
-Prepared 1 December 2026 (America/New_York). This is a research file only. Nobody has been contacted, and nothing has been submitted or signed up for.
+Prepared 1 December 2026 (America/New_York). Status updated 1 December 2026, 12:52 PM ET (America/New_York), after Daniel approved free submissions. Outreach email drafts were not sent. No paid listings were bought. LinkedIn and Facebook were not used.
 
 Pitch (one line, reused below): Startboard is a free USA startup job board at https://startupjobsusa.com/ that lists official openings from employer career pages and attributed public feeds.
 
@@ -69,6 +69,56 @@ Rules of thumb: follow each site's own rules, do not buy links, do not ask for v
 30. Colleges and career-center resource lists (type, not a single site). Method: many US university career centers have a "suggest a resource" or employer-relations contact on their public career-services page. Find the school Daniel has a real tie to, then use that public form. Pitch: email draft C below.
 
 Not recommended as free listings (checked as paid or a poor fit): BetaList (all submissions paid, no free option). Large aggregator "post a job" pages (Remote OK, We Work Remotely, and similar) are usually paid employer ads, not free directory links.
+
+
+
+## Submission status (1 December 2026)
+
+Completed without a browser, using daniel@drvstaffing.com only where a form asked for email (none of the completed items required a new signup). Honest site description only. No passwords or codes are recorded here.
+
+### Submitted
+
+- **24 (Google portion).** Google Search Console property `https://startupjobsusa.com/` (and `sc-domain:startupjobsusa.com`) is verified as owner. Sitemap `https://startupjobsusa.com/sitemap.xml` was submitted on 1 December 2026 at 12:52 PM ET (America/New_York). Google fetched it the same minute: 8,605 URLs, 0 errors, 0 warnings. Indexing counts were still 0 at submission time, which is expected. Bing Webmaster Tools was not completed (see below).
+- **25. GitHub public repo.** https://github.com/markbabyname123/startup-job-board is already public. The repo homepage was set to https://startupjobsusa.com/. Topics added: `job-board`, `jobs`, `startups`, `hiring`, `career`. The existing description was left in place.
+
+### Needs browser or sign-in
+
+These could not be finished from this environment (no signed-in browser session). Exact start URL and what is needed:
+
+1. Product Hunt — https://www.producthunt.com/ — a personal (not company) account, then Submit a new product and schedule a free launch. Help: https://help.producthunt.com/en/articles/3449129-how-to-post-a-product . Do not ask for upvotes.
+2. Hacker News, Show HN — https://news.ycombinator.com/submit — an HN account, then a Show HN post people can try immediately. Guidelines: https://news.ycombinator.com/showhn.html .
+4. Indie Hackers — https://www.indiehackers.com/products — free account, then add a product page.
+5. AlternativeTo — https://alternativeto.net/ — account with a verified email, then Suggest new application from the user menu.
+6. F6S — https://www.f6s.com/ — create a free startup profile and add the product URL.
+7. SaaSHub — https://www.saashub.com/services/submit — free product form. The site asks AI agents not to submit automatically, so a person should complete it in a browser. Registration or login may be required. Optional verification prefers an email on the product domain (startupjobsusa.com), which is separate from daniel@drvstaffing.com.
+8. DEV Community — https://dev.to/ — account, then publish an original article and mention the board once, following https://dev.to/guidelines .
+9. Hashnode — https://hashnode.com/ — account, then publish an original article with one relevant link to the live board.
+10. Reddit r/sideproject — https://www.reddit.com/r/sideproject/ — Reddit account; follow the sidebar; no vote asking.
+11. Reddit r/alphaandbetausers — https://www.reddit.com/r/alphaandbetausers/ — Reddit account; feedback-request post, following the rules.
+12. Reddit r/startups — https://www.reddit.com/r/startups/ — Reddit account; post only if current self-promo rules or a weekly thread allow it.
+13. Reddit r/cscareerquestions — https://www.reddit.com/r/cscareerquestions/ — Reddit account; do not drop a bare promo link; only mention the board if a thread makes it useful.
+14. Reddit r/csMajors — https://www.reddit.com/r/csMajors/ — same as 13; entry-level URL if it helps the thread: https://startupjobsusa.com/guides/startup-jobs-with-no-experience .
+15. Reddit r/internships — https://www.reddit.com/r/internships/ — Reddit account; only if resource links are allowed.
+16. Reddit r/remotework — https://www.reddit.com/r/remotework/ — Reddit account; remote landing https://startupjobsusa.com/locations/remote only if resource posts are allowed.
+18. WIP — https://wip.co/ — account, then add the project URL per current terms.
+21. Sidebar.io — https://sidebar.io/submit — the submit page requires log in or sign up first (https://sidebar.io/log-in?redirect=/submit).
+22. Changelog News — https://changelog.com/news/submit — the submit page requires sign-in. The contact page only offers email (not used; drafts stay drafts).
+24 (Bing portion). Bing Webmaster Tools — https://www.bing.com/webmasters — a Microsoft account, add https://startupjobsusa.com/, verify the property, then submit https://startupjobsusa.com/sitemap.xml .
+26. X — https://x.com/ — a launch post from Daniel's own account.
+27. Bluesky — https://bsky.app/ — a launch post from a personal account.
+28. Mastodon — an account on an instance Daniel already uses (directory: https://joinmastodon.org/servers), then a launch post that follows local rules.
+
+### Skipped
+
+3. Hacker News Who is hiring — skipped. Those comments are for companies that are hiring, not for promoting a job board, and there is no official role to post.
+17. Reddit r/forhire — skipped. That subreddit is for people hiring or for hire, not for board ads.
+19. TLDR Newsletter — skipped. No public tip form was found on https://tldr.tech/ . Editorial tips appear to be email-only. Paid ads at https://advertise.tldr.tech/ were not used. Outreach drafts stayed drafts.
+20. Hacker Newsletter — skipped. https://hackernewsletter.com/ has a subscribe form only; no public tip or contact form was found. Outreach drafts stayed drafts.
+23. Lobsters — skipped. https://lobste.rs/ is invite-based and no account was available here.
+29. LinkedIn — skipped. This pass excluded LinkedIn and Facebook.
+30. College career-center lists — skipped. No specific school with a documented tie was named, and this would be email outreach. Draft C stayed a draft.
+
+**Counts:** submitted 2 (GitHub; Google Search Console sitemap) · needs browser or sign-in 22 (the 21 community/directory items above plus Bing Webmaster Tools) · skipped 7.
 
 ## Outreach email drafts
 
