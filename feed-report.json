@@ -1,0 +1,126 @@
+{
+  "stamp": "Dec 1, 2026 \u00b7 9:32 AM ET",
+  "count": 360,
+  "feeds": {
+    "Stripe": {
+      "type": "greenhouse",
+      "token": "stripe",
+      "status": "ok",
+      "bytes": 476741,
+      "raw": 764,
+      "us_kept": 367,
+      "seconds": 0.23,
+      "error": ""
+    },
+    "Notion": {
+      "type": "ashby",
+      "token": "notion",
+      "status": "ok",
+      "bytes": 3295641,
+      "raw": 177,
+      "us_kept": 88,
+      "seconds": 0.16,
+      "error": ""
+    },
+    "Airtable": {
+      "type": "greenhouse",
+      "token": "airtable",
+      "status": "ok",
+      "bytes": 4856,
+      "raw": 8,
+      "us_kept": 4,
+      "seconds": 0.07,
+      "error": ""
+    },
+    "Discord": {
+      "type": "greenhouse",
+      "token": "discord",
+      "status": "ok",
+      "bytes": 23793,
+      "raw": 29,
+      "us_kept": 29,
+      "seconds": 0.09,
+      "error": ""
+    },
+    "OpenAI": {
+      "type": "ashby",
+      "token": "openai",
+      "status": "ok",
+      "bytes": 14366231,
+      "raw": 861,
+      "us_kept": 660,
+      "seconds": 0.37,
+      "error": ""
+    },
+    "Anthropic": {
+      "type": "greenhouse",
+      "token": "anthropic",
+      "status": "ok",
+      "bytes": 451625,
+      "raw": 630,
+      "us_kept": 497,
+      "seconds": 0.17,
+      "error": ""
+    },
+    "Ramp": {
+      "type": "ashby",
+      "token": "ramp",
+      "status": "ok",
+      "bytes": 3067005,
+      "raw": 181,
+      "us_kept": 167,
+      "seconds": 0.14,
+      "error": ""
+    },
+    "Linear": {
+      "type": "ashby",
+      "token": "linear",
+      "status": "ok",
+      "bytes": 419055,
+      "raw": 30,
+      "us_kept": 15,
+      "seconds": 0.1,
+      "error": ""
+    },
+    "Perplexity": {
+      "type": "ashby",
+      "token": "perplexity",
+      "status": "ok",
+      "bytes": 1286351,
+      "raw": 148,
+      "us_kept": 127,
+      "seconds": 0.12,
+      "error": ""
+    },
+    "Harvey": {
+      "type": "ashby",
+      "token": "harvey",
+      "status": "ok",
+      "bytes": 5295038,
+      "raw": 378,
+      "us_kept": 265,
+      "seconds": 0.2,
+      "error": ""
+    },
+    "Mercury": {
+      "type": "greenhouse",
+      "token": "mercury",
+      "status": "ok",
+      "bytes": 50302,
+      "raw": 66,
+      "us_kept": 66,
+      "seconds": 0.11,
+      "error": ""
+    },
+    "Gusto": {
+      "type": "greenhouse",
+      "token": "gusto",
+      "status": "ok",
+      "bytes": 81145,
+      "raw": 84,
+      "us_kept": 84,
+      "seconds": 0.08,
+      "error": ""
+    }
+  }
+}

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://startup-job-board.daniel-c52.workers.dev/sitemap.xml

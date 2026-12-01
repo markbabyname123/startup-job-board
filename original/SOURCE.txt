@@ -1,0 +1,6 @@
+Source of original startboard-index.html
+Fetched 2026-12-01 from the public Muse share (cookie-gated artifact host after share_key handshake):
+https://muse.ai/s/standalone-startup-job-board-hi6xzxseixuxntd/CMsPBT07EgwztbDBrCkYnUHtFF1bhaYvczGj6DPw26I
+Artifact: https://hi6xzxseixuxntd.cf.metaaiusercontent.com/index.html
+No local chat attachment was found under the store attachments path or /workspace.
+This is the complete original self-contained HTML file (77,016 bytes).

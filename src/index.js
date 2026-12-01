@@ -1,0 +1,453 @@
+import {
+  SITE, UA, CORE_FEEDS, AGGREGATORS, CORE_NAMES,
+  CYCLE_MS, LOCK_MS, MAX_SCAN, MAX_LIVE_PER_SOURCE, MAX_SNAPSHOT,
+  atsUrl, parseAts, countAtsRaw, extractSlimJobs, extractRssItems,
+  jobsFromRemotive, jobsFromRemoteOK, jobsFromWwrItems, jobsFromHimalayasItems,
+  jobsFromJobicy, jobsFromHnComments, capNewest, sortNewest, dedupeJobs,
+  mergeArchive, formatEt, isoDate, companySlug, DEPT_SLUGS, daysFrom,
+} from "./board.js";
+import {
+  renderCompaniesIndex, renderCompanyPage, renderRolesIndex, renderRolePage,
+  renderJobPage, renderSourcesPage, buildSitemap,
+} from "./pages.js";
+
+const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120" };
+const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=120" };
+const XML_HEADERS = { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=300" };
+
+async function fetchText(url) {
+  const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json, application/rss+xml, text/xml, */*" } });
+  if (!res.ok) throw new Error("http " + res.status);
+  return { status: res.status, text: await res.text() };
+}
+
+async function kvJson(env, key, fallback) {
+  const v = await env.BOARD.get(key, "json");
+  return v == null ? fallback : v;
+}
+
+async function kvPut(env, key, value) {
+  const body = typeof value === "string" ? value : JSON.stringify(value);
+  let last;
+  for (let i = 0; i < 4; i++) {
+    try {
+      await env.BOARD.put(key, body);
+      return;
+    } catch (err) {
+      last = err;
+      const msg = String(err && err.message || err);
+      if (!msg.includes("429") && !/too many requests/i.test(msg)) throw err;
+      await new Promise((r) => setTimeout(r, 1200 * (i + 1)));
+    }
+  }
+  throw last;
+}
+
+async function getMeta(env) {
+  return await kvJson(env, "meta", {
+    queue: [],
+    lastCycleAt: 0,
+    lastAggAt: {},
+    lockUntil: 0,
+    lastOkAt: 0,
+    discovered: [],
+    lastHnStoryId: "",
+    hnPage: 0,
+    parse: null,
+  });
+}
+
+function enqueueCycle(meta) {
+  const q = [];
+  q.push({ kind: "hn-story" });
+  for (const f of CORE_FEEDS) q.push({ kind: "ats", type: f.type, token: f.token, company: f.company, core: true });
+  for (const a of AGGREGATORS) {
+    if (a.id === "hn") continue;
+    q.push({ kind: "agg", id: a.id });
+  }
+  const extras = (meta.discovered || []).slice(0, 80);
+  let i = meta.discoverCursor || 0;
+  const take = extras.slice(i, i + 12).concat(i + 12 > extras.length ? extras.slice(0, Math.max(0, 12 - (extras.length - i))) : []);
+  meta.discoverCursor = extras.length ? (i + 12) % extras.length : 0;
+  for (const b of take) {
+    if (CORE_FEEDS.some((c) => c.type === b.type && c.token === b.token)) continue;
+    q.push({ kind: "ats", type: b.type, token: b.token, company: b.company || b.token, core: false });
+  }
+  meta.queue = q;
+  meta.lastCycleAt = Date.now();
+  meta.parse = null;
+}
+
+async function processOne(env) {
+  const meta = await getMeta(env);
+  const now = Date.now();
+  if (meta.lockUntil && meta.lockUntil > now) return { ok: true, skipped: "lock" };
+  meta.lockUntil = now + LOCK_MS;
+  await kvPut(env, "meta", meta);
+
+  try {
+    if (meta.parse) {
+      const r = await continueParse(env, meta);
+      meta.lockUntil = 0;
+      await kvPut(env, "meta", meta);
+      return r;
+    }
+    if (!meta.queue.length) {
+      if (!meta.lastCycleAt || now - meta.lastCycleAt >= CYCLE_MS) enqueueCycle(meta);
+      else {
+        meta.lockUntil = 0;
+        await kvPut(env, "meta", meta);
+        return { ok: true, skipped: "fresh" };
+      }
+    }
+    const job = meta.queue.shift();
+    const result = await runUnit(env, meta, job);
+    meta.lockUntil = 0;
+    if (!meta.queue.length && !meta.parse) {
+      await rebuildSnapshot(env, { cycleComplete: true });
+    }
+    await kvPut(env, "meta", meta);
+    return result;
+  } catch (err) {
+    meta.lockUntil = 0;
+    meta.lastError = String(err && err.message || err).slice(0, 200);
+    await kvPut(env, "meta", meta);
+    return { ok: false, error: meta.lastError };
+  }
+}
+
+async function runUnit(env, meta, unit) {
+  if (unit.kind === "ats") return await runAts(env, meta, unit);
+  if (unit.kind === "agg") return await runAgg(env, meta, unit.id);
+  if (unit.kind === "hn-story") return await runHnStory(env, meta);
+  if (unit.kind === "hn-page") return await runHnPage(env, meta, unit);
+  if (unit.kind === "rebuild") {
+    const r = await rebuildSnapshot(env, { manual: true });
+    return { ok: true, rebuilt: true, ...r };
+  }
+  return { ok: false, error: "unknown unit" };
+}
+
+async function runAts(env, meta, unit) {
+  const url = atsUrl(unit.type, unit.token);
+  const { text } = await fetchText(url);
+  if ((unit.type === "ashby" || unit.type === "greenhouse") && text.length > 200000) {
+    await env.BOARD.put("raw:" + unit.company, text, { expirationTtl: 3600 });
+    meta.parse = { kind: "ats-json", type: unit.type, company: unit.company, token: unit.token, offset: 0, acc: [] };
+    return { ok: true, queuedParse: unit.company, bytes: text.length };
+  }
+  let data;
+  try { data = JSON.parse(text); } catch (e) {
+    return { ok: false, company: unit.company, error: "invalid json" };
+  }
+  const jobs = parseAts(unit.type, unit.company, data);
+  if (unit.core === false && !jobs.length && !countAtsRaw(unit.type, data)) {
+    return { ok: false, company: unit.company, error: "empty or invalid board" };
+  }
+  await commitSource(env, sourceKey("ats", unit.company), unit.company, jobs, { type: unit.type, token: unit.token, raw: countAtsRaw(unit.type, data), ok: true });
+  return { ok: true, company: unit.company, jobs: jobs.length };
+}
+
+async function continueParse(env, meta) {
+  const p = meta.parse;
+  if (p.kind === "ats-json") {
+    const raw = await env.BOARD.get("raw:" + p.company);
+    if (!raw) { meta.parse = null; return { ok: false, error: "missing raw" }; }
+    const slice = extractSlimJobs(raw, p.offset, MAX_SCAN);
+    const parsed = parseAts(p.type, p.company, { jobs: slice.jobs });
+    p.acc = (p.acc || []).concat(parsed);
+    p.offset = slice.nextOffset;
+    if (slice.done) {
+      const jobs = dedupeJobs(p.acc);
+      await commitSource(env, sourceKey("ats", p.company), p.company, jobs, { type: p.type, token: p.token, raw: p.acc.length, ok: true });
+      meta.parse = null;
+      await env.BOARD.delete("raw:" + p.company);
+      return { ok: true, company: p.company, jobs: jobs.length, done: true };
+    }
+    return { ok: true, company: p.company, progress: p.offset, acc: p.acc.length };
+  }
+  if (p.kind === "rss") {
+    const raw = await env.BOARD.get("raw:" + p.id);
+    if (!raw) { meta.parse = null; return { ok: false, error: "missing raw rss" }; }
+    const slice = extractRssItems(raw, p.offset, MAX_SCAN);
+    const mapped = p.id === "wwr" ? jobsFromWwrItems(slice.items) : jobsFromHimalayasItems(slice.items);
+    p.acc = (p.acc || []).concat(mapped);
+    p.offset = slice.nextOffset;
+    if (slice.done) {
+      const jobs = dedupeJobs(p.acc);
+      const label = p.id === "wwr" ? "We Work Remotely" : "Himalayas";
+      await commitSource(env, p.id, label, jobs, { type: "rss", ok: true, raw: (p.acc || []).length });
+      meta.parse = null;
+      await env.BOARD.delete("raw:" + p.id);
+      return { ok: true, source: p.id, jobs: jobs.length, done: true };
+    }
+    return { ok: true, source: p.id, progress: p.offset, acc: p.acc.length };
+  }
+  meta.parse = null;
+  return { ok: false, error: "unknown parse" };
+}
+
+function sourceKey(kind, name) {
+  return (kind + ":" + name).slice(0, 200);
+}
+
+function aggBucketName(id) {
+  const map = { remotive: "Remotive", remoteok: "Remote OK", wwr: "We Work Remotely", himalayas: "Himalayas", jobicy: "Jobicy", hn: "Hacker News" };
+  return map[id] || id;
+}
+
+async function runAgg(env, meta, id) {
+  const spec = AGGREGATORS.find((a) => a.id === id);
+  const last = (meta.lastAggAt || {})[id] || 0;
+  if (spec && Date.now() - last < spec.minIntervalMs) return { ok: true, skipped: "interval", id };
+  if (id === "remotive") {
+    const { text } = await fetchText("https://remotive.com/api/remote-jobs");
+    const data = JSON.parse(text);
+    const jobs = jobsFromRemotive(data);
+    await commitSource(env, "remotive", "Remotive", jobs, { type: "api", ok: true, raw: (data.jobs || []).length });
+    meta.lastAggAt = meta.lastAggAt || {}; meta.lastAggAt[id] = Date.now();
+    return { ok: true, source: id, jobs: jobs.length };
+  }
+  if (id === "remoteok") {
+    const { text } = await fetchText("https://remoteok.com/api");
+    const data = JSON.parse(text);
+    const jobs = jobsFromRemoteOK(data);
+    await commitSource(env, "remoteok", "Remote OK", jobs, { type: "api", ok: true, raw: Array.isArray(data) ? Math.max(0, data.length - 1) : 0 });
+    meta.lastAggAt = meta.lastAggAt || {}; meta.lastAggAt[id] = Date.now();
+    return { ok: true, source: id, jobs: jobs.length };
+  }
+  if (id === "jobicy") {
+    const { text } = await fetchText("https://jobicy.com/api/v2/remote-jobs?count=50");
+    const data = JSON.parse(text);
+    const jobs = jobsFromJobicy(data);
+    await commitSource(env, "jobicy", "Jobicy", jobs, { type: "api", ok: true, raw: data.jobCount || (data.jobs || []).length });
+    meta.lastAggAt = meta.lastAggAt || {}; meta.lastAggAt[id] = Date.now();
+    return { ok: true, source: id, jobs: jobs.length };
+  }
+  if (id === "wwr" || id === "himalayas") {
+    const url = id === "wwr" ? "https://weworkremotely.com/remote-jobs.rss" : "https://himalayas.app/jobs/rss";
+    const { text } = await fetchText(url);
+    await env.BOARD.put("raw:" + id, text, { expirationTtl: 3600 });
+    meta.parse = { kind: "rss", id, offset: 0, acc: [] };
+    meta.lastAggAt = meta.lastAggAt || {}; meta.lastAggAt[id] = Date.now();
+    return { ok: true, queuedParse: id, bytes: text.length };
+  }
+  return { ok: false, error: "unknown agg" };
+}
+
+async function runHnStory(env, meta) {
+  const { text } = await fetchText("https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&hitsPerPage=8");
+  const data = JSON.parse(text);
+  const story = (data.hits || []).find((h) => /Ask HN: Who is hiring\?/i.test(h.title || "") && !/want to be hired|freelancer/i.test(h.title || ""));
+  if (!story) return { ok: false, error: "no hn thread" };
+  meta.lastHnStoryId = story.objectID;
+  meta.queue.unshift({ kind: "hn-page", storyId: story.objectID, page: 0 });
+  return { ok: true, story: story.title, id: story.objectID };
+}
+
+async function runHnPage(env, meta, unit) {
+  const page = unit.page || 0;
+  const { text } = await fetchText(`https://hn.algolia.com/api/v1/search_by_date?tags=comment,story_${unit.storyId}&hitsPerPage=100&page=${page}`);
+  const data = JSON.parse(text);
+  const { jobs, tokens } = jobsFromHnComments(data.hits || []);
+  const prev = await kvJson(env, "live:Hacker News", { jobs: [] });
+  const acc = dedupeJobs((page === 0 ? [] : prev.jobs || []).concat(jobs));
+  const nbPages = (data.nbPages || 1);
+  if (page + 1 < Math.min(nbPages, 6)) {
+    // Keep accumulating; write only at the last page so we don't mark earlier comments closed mid-thread.
+    await kvPut(env, "live:Hacker News", { jobs: acc, partial: true, page });
+    meta.queue.unshift({ kind: "hn-page", storyId: unit.storyId, page: page + 1 });
+  } else {
+    await commitSource(env, "hn", "Hacker News", acc, { type: "api", ok: true, raw: acc.length });
+  }
+  const known = new Set((meta.discovered || []).map((b) => b.type + ":" + b.token));
+  for (const t of tokens) {
+    const k = t.type + ":" + t.token;
+    if (known.has(k)) continue;
+    if (CORE_FEEDS.some((c) => c.type === t.type && c.token === t.token)) continue;
+    known.add(k);
+    meta.discovered = meta.discovered || [];
+    meta.discovered.push({ type: t.type, token: t.token, company: t.token, from: "hn", addedAt: isoDate() });
+  }
+  if (meta.discovered.length > 120) meta.discovered = meta.discovered.slice(-120);
+  return { ok: true, source: "hn", page, jobs: jobs.length, tokens: tokens.length, discovered: meta.discovered.length };
+}
+
+async function commitSource(env, key, bucketName, jobs, info) {
+  const nowIso = isoDate();
+  const live = capNewest(dedupeJobs(jobs), key.startsWith("ats:") ? 200 : MAX_LIVE_PER_SOURCE);
+  const prevArch = await kvJson(env, "archive:" + bucketName, []);
+  const merged = mergeArchive(prevArch, live, nowIso);
+  await kvPut(env, "archive:" + bucketName, merged);
+  await kvPut(env, "live:" + bucketName, { jobs: live, info, updatedAt: nowIso, bucket: bucketName, key });
+  const status = await kvJson(env, "status", {});
+  status[bucketName] = { ok: !!info.ok, updatedAt: nowIso, live: live.length, archive: merged.length, raw: info.raw || live.length, type: info.type || "", error: info.error || "" };
+  await kvPut(env, "status", status);
+  await rebuildSnapshot(env, { from: bucketName });
+}
+
+async function listBuckets(env) {
+  const status = await kvJson(env, "status", {});
+  return Object.keys(status);
+}
+
+async function rebuildSnapshot(env, note) {
+  const status = await kvJson(env, "status", {});
+  const names = Object.keys(status);
+  let open = [];
+  const companies = {};
+  const allForSitemap = [];
+  for (const bucket of names) {
+    const arch = await kvJson(env, "archive:" + bucket, []);
+    const liveOpen = arch.filter((j) => j.status === "open");
+    open = open.concat(capNewest(liveOpen, MAX_LIVE_PER_SOURCE));
+    for (const j of arch) {
+      const cname = j.company || bucket;
+      const slug = j.companySlug || companySlug(cname);
+      const rec = companies[slug] || { company: cname, slug, bucket, open: 0, closed: 0, lastmod: "" };
+      if (j.status === "open") rec.open++; else rec.closed++;
+      if (j.lastSeen && j.lastSeen > rec.lastmod) rec.lastmod = j.lastSeen;
+      // Prefer employer ATS bucket over an aggregator bucket for the same company.
+      if (!rec.bucket || (rec.bucket !== bucket && status[bucket] && (status[bucket].type === "greenhouse" || status[bucket].type === "ashby" || status[bucket].type === "lever" || status[bucket].type === "workable" || status[bucket].type === "smartrecruiters"))) {
+        rec.bucket = bucket;
+      }
+      companies[slug] = rec;
+      allForSitemap.push({
+        companySlug: slug,
+        slug: j.slug, lastSeen: j.lastSeen, status: j.status, company: cname, dept: j.dept, title: j.title,
+        location: j.location || "", source: j.source || "", workplace: j.workplace || "",
+        bucket,
+      });
+    }
+  }
+  open = dedupeJobs(sortNewest(open));
+  if (open.length > MAX_SNAPSHOT) open = open.slice(0, MAX_SNAPSHOT);
+  if (!open.length) {
+    const prev = await kvJson(env, "snapshot", null);
+    if (prev && prev.jobs && prev.jobs.length) return { keptPrevious: true };
+    return { empty: true };
+  }
+  const now = Date.now();
+  for (const j of open) {
+    j.days = daysFrom(j.publishedAt || j.lastSeen);
+    j.isNew = j.days <= 7;
+  }
+  const snap = {
+    generatedAt: isoDate(now),
+    generatedAtEt: formatEt(now),
+    count: open.length,
+    jobs: open,
+    feeds: status,
+    note: note || {},
+  };
+  await kvPut(env, "snapshot", snap);
+  const companyList = Object.values(companies).sort((a, b) => a.company.localeCompare(b.company));
+  await kvPut(env, "catalog", { generatedAt: snap.generatedAt, generatedAtEt: snap.generatedAtEt, companies: companyList, jobs: allForSitemap });
+  const lastmod = snap.generatedAt.slice(0, 10);
+  const sm = buildSitemap(lastmod, companyList, allForSitemap);
+  await env.BOARD.put("sitemap", sm);
+  return { count: open.length };
+}
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
+}
+
+async function handlePages(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+
+  if (path === "/snapshot.json" || path === "/jobs.json") {
+    const snap = await kvJson(env, "snapshot", null);
+    if (!snap) return json({ generatedAt: null, count: 0, jobs: [], error: "Snapshot not ready yet; scheduled refresh is running." }, 503);
+    return json(snap);
+  }
+  if (path === "/sitemap.xml") {
+    const sm = await env.BOARD.get("sitemap");
+    if (sm) return new Response(sm, { headers: XML_HEADERS });
+    const fallback = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE}/</loc></url></urlset>`;
+    return new Response(fallback, { headers: XML_HEADERS });
+  }
+  if (path === "/sources") return new Response(renderSourcesPage(), { headers: HTML_HEADERS });
+
+  if (path === "/companies") {
+    const cat = await kvJson(env, "catalog", { companies: [], generatedAtEt: "" });
+    return new Response(renderCompaniesIndex(cat.companies || [], cat.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  const co = path.match(/^\/companies\/([^/]+)$/);
+  if (co) {
+    const slug = decodeURIComponent(co[1]);
+    const cat = await kvJson(env, "catalog", { companies: [], generatedAtEt: "" });
+    const entry = (cat.companies || []).find((c) => c.slug === slug);
+    if (!entry) return new Response(renderCompanyPage(slug, [], cat.generatedAtEt), { status: 404, headers: HTML_HEADERS });
+    const raw = await kvJson(env, "archive:" + (entry.bucket || entry.company), []);
+    const jobs = raw.filter((j) => (j.companySlug || companySlug(j.company)) === slug || j.company === entry.company);
+    return new Response(renderCompanyPage(entry.company, jobs, cat.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  if (path === "/roles") {
+    const cat = await kvJson(env, "catalog", { jobs: [], generatedAtEt: "" });
+    const counts = {};
+    for (const j of cat.jobs || []) {
+      const d = j.dept || "Operations";
+      counts[d] = counts[d] || { open: 0, closed: 0 };
+      if (j.status === "open") counts[d].open++; else counts[d].closed++;
+    }
+    return new Response(renderRolesIndex(counts, cat.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  const role = path.match(/^\/roles\/([^/]+)$/);
+  if (role) {
+    const slug = role[1];
+    const dept = Object.keys(DEPT_SLUGS).find((k) => DEPT_SLUGS[k] === slug) || "Operations";
+    const cat = await kvJson(env, "catalog", { jobs: [], generatedAtEt: "", companies: [] });
+    // catalog jobs are slim; load archives for matching titles is heavy.
+    // Use slim catalog entries for listing; job pages load full records.
+    const jobs = (cat.jobs || []).filter((j) => (j.dept || "Operations") === dept).map((j) => ({
+      ...j, companySlug: j.companySlug, title: j.title, company: j.company, location: j.location || "", workplace: "", source: "", status: j.status,
+    }));
+    return new Response(renderRolePage(dept, jobs, cat.generatedAtEt), { headers: HTML_HEADERS });
+  }
+  const jobp = path.match(/^\/jobs\/([^/]+)\/([^/]+)$/);
+  if (jobp) {
+    const cslug = decodeURIComponent(jobp[1]);
+    const jslug = decodeURIComponent(jobp[2]);
+    const cat = await kvJson(env, "catalog", { companies: [] });
+    const entry = (cat.companies || []).find((c) => c.slug === cslug);
+    const slim = (cat.jobs || []).find((j) => j.companySlug === cslug && j.slug === jslug);
+    const bucket = (slim && slim.bucket) || (entry && entry.bucket) || (entry && entry.company) || cslug;
+    const jobs = await kvJson(env, "archive:" + bucket, []);
+    const job = jobs.find((j) => j.slug === jslug && ((j.companySlug || companySlug(j.company)) === cslug));
+    if (!job) return new Response(layout404(), { status: 404, headers: HTML_HEADERS });
+    const sameCo = jobs.filter((j) => (j.companySlug || companySlug(j.company)) === cslug);
+    return new Response(renderJobPage(job, sameCo), { headers: HTML_HEADERS });
+  }
+  return null;
+}
+
+function layout404() {
+  return `<!doctype html><html lang="en-US"><head><meta charset="utf-8"><title>Not found — Startboard</title><meta name="robots" content="noindex"></head><body><p>That job or page is not in the archive. <a href="/">Back to Startboard</a>.</p></body></html>`;
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    try {
+      const url = new URL(request.url);
+      const path = url.pathname;
+      if (path === "/snapshot.json" || path === "/jobs.json" || path === "/sitemap.xml" || path.startsWith("/companies") || path.startsWith("/roles") || path.startsWith("/jobs/") || path === "/sources") {
+        const page = await handlePages(request, env);
+        if (page) {
+          if ((path === "/snapshot.json" || path === "/jobs.json") && page.status === 503) {
+            ctx.waitUntil(processOne(env).catch(() => {}));
+          }
+          return page;
+        }
+      }
+      return env.ASSETS.fetch(request);
+    } catch (e) {
+      return new Response("Error", { status: 500 });
+    }
+  },
+  async scheduled(controller, env, ctx) {
+    const result = await processOne(env);
+    ctx.waitUntil(Promise.resolve(result));
+  },
+};

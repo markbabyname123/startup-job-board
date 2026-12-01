@@ -1,0 +1,51 @@
+# Startboard (USA startup job board)
+
+Live URL: https://startup-job-board.daniel-c52.workers.dev/
+
+A USA-only board of official startup job postings. The hosted site refreshes itself on a free Cloudflare Worker cron (every 5 minutes, one work unit per run, a full cycle about every 6 hours). It does not depend on Grok Bot or any laptop after deploy.
+
+## How refresh works
+
+1. A Cron Trigger (`*/5 * * * *`) runs `scheduled()` in `src/index.js`.
+2. Each tick does one unit of work (one employer board, one aggregator feed, one HN comment page, or one chunk of a large payload such as OpenAI’s Ashby feed). Large JSON/RSS bodies are stored in KV and scanned in slices so a single run stays within the Workers Free 10 ms CPU limit.
+3. Official USA jobs are written to Workers KV (`live:*` and `archive:*`). If a feed fails, the last good data for that company is kept. The combined open-job snapshot is never replaced with an empty list.
+4. `/snapshot.json` (and `/jobs.json`) serve that snapshot, including a `generatedAt` / `generatedAtEt` timestamp. The homepage loads it first, then live-syncs core employer feeds in the browser and merges those updates without dropping small-startup listings from the snapshot.
+5. `/sitemap.xml` is rebuilt from the catalog after successful refresh steps, including company, role, and job archive URLs and `lastmod`.
+
+Data lives in the `BOARD` KV namespace on the same Cloudflare account (free tier).
+
+## Closed-job archive (SEO)
+
+Every job ever seen is stored with `firstSeen` and `lastSeen` from official data only. When a successful fetch no longer includes a job, it is marked `closed` (not on a failed fetch). Closed job pages say the role is closed, never show Apply, and link to the company’s careers or the official source. Open employer-ATS jobs may include JobPosting structured data; aggregator-sourced jobs do not (several feeds forbid Google Jobs syndication). Thin pages use `noindex`. Archives prune closed roles after 12 months, with caps of 1,000 jobs per company and 8,000 overall.
+
+Crawlable routes: `/companies`, `/companies/{slug}`, `/roles`, `/roles/{slug}`, `/jobs/{company}/{slug}`, `/sources`.
+
+## Sources
+
+Used (official public APIs or RSS, with required attribution and a link to the original posting):
+
+- Employer boards: Greenhouse, Ashby, Lever, Workable, SmartRecruiters (core companies every cycle; additional early-stage boards discovered from official HN “Who is hiring” comments, then verified).
+- Hacker News (official Algolia API)
+- Remotive (public API; name Remotive and link to the Remotive URL; at most a couple of requests a day)
+- Remote OK (public API; followed link to the Remote OK URL; no Remote OK logo)
+- We Work Remotely (official public RSS)
+- Himalayas (official public RSS of the latest 100 jobs; not the full API dump)
+- Jobicy (public API; “Jobs powered by Jobicy”; Jobicy URLs preserved)
+
+Not used: Arbeitnow (terms appear to restrict public display; Germany-focused), LinkedIn, Wellfound, Indeed, Glassdoor (no licensed public aggregation; scraping forbidden), YC directory HTML (not scraped; early-stage boards come from HN).
+
+## Deploy ($0)
+
+From a directory that already has a writable `node_modules` (for example `/workspace/civic-sites/petitions`):
+
+    export HOME=/home/box XDG_CONFIG_HOME=/home/box/.config XDG_CACHE_HOME=/tmp/cache
+    wrangler deploy --config /workspace/startup-job-board/wrangler.toml
+
+No custom domain is attached. Do not buy a domain unless Daniel approves one.
+
+## Local files
+
+- `original/startboard-index.html` — complete original Muse file
+- `public/` — static homepage, robots.txt
+- `src/` — Worker, refresh, archive pages
+- `scripts/build_site.py` — optional local snapshot rebuild (does not replace the cron)
