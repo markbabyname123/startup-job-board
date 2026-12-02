@@ -28,7 +28,7 @@ ALERTS_ENABLED = "0"
 # "dryrun" writes would-be emails to D1 only. Switch to "resend" (or "brevo") once the provider secret is set.
 MAIL_MODE = "dryrun"
 MAIL_FROM = "Startboard Alerts <alerts@startupjobsusa.com>"
-MAIL_DAILY_CAP = "90"
+MAIL_DAILY_CAP = "50"
 MAX_SIGNUPS_PER_DAY = "40"
 # CAN-SPAM: real sending is refused while this still contains PLACEHOLDER. Use a business address or PO box, never a home address.
 MAIL_POSTAL_ADDRESS = "[MAILING ADDRESS PLACEHOLDER]"
