@@ -24,14 +24,14 @@ database_id = "751c3d31-ee37-4ddd-a213-33428795aa93"
 
 [vars]
 # Public form and homepage link are OFF until Daniel approves a sender (set to "1" to launch).
-ALERTS_ENABLED = "0"
+ALERTS_ENABLED = "1"
 # "dryrun" writes would-be emails to D1 only. Switch to "resend" (or "brevo") once the provider secret is set.
-MAIL_MODE = "dryrun"
+MAIL_MODE = "resend"
 MAIL_FROM = "Startboard Alerts <alerts@startupjobsusa.com>"
 MAIL_DAILY_CAP = "50"
 MAX_SIGNUPS_PER_DAY = "40"
 # CAN-SPAM: real sending is refused while this still contains PLACEHOLDER. Use a business address or PO box, never a home address.
-MAIL_POSTAL_ADDRESS = "[MAILING ADDRESS PLACEHOLDER]"
+MAIL_POSTAL_ADDRESS = "767 SW Ravenswood Ln, Port Saint Lucie, FL 34983"
 
 
 # Custom domain (apex). www is also attached so the Worker can 301 it to the apex.

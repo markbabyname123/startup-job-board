@@ -68,3 +68,7 @@ Visitors sign up at `/alerts` with email plus optional keywords, category, senio
 Launch checklist (needs Daniel): choose provider and create the account, verify the `startupjobsusa.com` sending domain (SPF/DKIM DNS records), `wrangler secret put RESEND_API_KEY`, set `MAIL_POSTAL_ADDRESS` (business address or PO box) and `MAIL_MODE=resend` in `wrangler.toml`, set `ALERTS_ENABLED="1"`, deploy.
 
 Tests: `scripts/test_alerts.py` (local, `wrangler dev --local --test-scheduled`, 47 checks), `scripts/test_mail_unit.mjs` (provider payloads with stubbed fetch), `scripts/remote_test.py` (preview Worker; wrangler.preview.toml).
+
+
+## Launch steps (prepared Dec 1, 2026)
+Secret `RESEND_API_KEY` is already set on the Worker. Branch `launch-alerts` holds the launch config (ALERTS_ENABLED=1, MAIL_MODE=resend, real MAIL_POSTAL_ADDRESS). Daily caps: Startboard 50, hub 40 (Resend free plan is 100/day total). To launch: `git checkout launch-alerts && npx wrangler deploy` (from the repo root), then `curl -s -o /dev/null -w '%{http_code}' https://startupjobsusa.com/alerts` should return 200. To roll back: `git checkout main && npx wrangler deploy`.
