@@ -39,6 +39,8 @@ def req(method, path, data=None, headers=None, json_body=None):
     try:
         with opener.open(r) as resp: return resp.status, resp.read().decode(), resp.headers
     except urllib.error.HTTPError as e:
+        if e.code == 303 and (e.headers.get("location") or "").endswith("/alerts/sent"):
+            return req("GET", "/alerts/sent")  # post-submit "Check your email" page
         return e.code, e.read().decode(), e.headers
 
 def get_ts():

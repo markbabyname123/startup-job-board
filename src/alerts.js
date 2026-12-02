@@ -245,7 +245,7 @@ const FORM_CSS = `
 `;
 const NOINDEX = { "x-robots-tag": "noindex, nofollow" };
 function htmlResp(body, status = 200, extra = {}) {
-  return new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", ...extra } });
+  return new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "same-origin", ...extra } });
 }
 function page({ title, body, path, index = false }) {
   return layout({ title, description: "Get an email when new USA startup jobs match your keywords, role, location, and seniority.", path, robots: index ? "index,follow" : "noindex,nofollow", body: `<style>${FORM_CSS}</style>${body}` });
@@ -306,10 +306,19 @@ async function readForm(request) {
     return o;
   } catch { return null; }
 }
+// CSRF check. Browsers send "Origin: null" on a form POST from a page served with referrer-policy no-referrer, so the
+// pages now use same-origin (real Origin is sent) and "null" is also accepted when Sec-Fetch-Site says same-origin/same-site.
+function hostBase(h) { return String(h || "").toLowerCase().replace(/^www\./, ""); }
 function sameOrigin(request) {
+  const sfs = (request.headers.get("sec-fetch-site") || "").toLowerCase();
+  if (sfs === "cross-site") return false;
+  const want = hostBase(new URL(request.url).host);
   const o = request.headers.get("origin");
-  if (!o) return true; // non-browser or privacy-stripped; other defenses still apply
-  try { return new URL(o).host === new URL(request.url).host; } catch { return false; }
+  if (o && o !== "null") { try { return hostBase(new URL(o).host) === want; } catch { return false; } }
+  if (o === "null") return sfs === "same-origin" || sfs === "same-site";
+  const ref = request.headers.get("referer");
+  if (ref) { try { return hostBase(new URL(ref).host) === want; } catch { return false; } }
+  return true; // non-browser client with no origin info; other defenses (signed ts, rate limits) still apply
 }
 // Confirm links use a random token (only its hash is stored). Manage/unsubscribe links use a stable
 // signed token "<id>.<hmac>" so links in older emails keep working for as long as the row exists.
@@ -345,7 +354,7 @@ async function handleSubscribe(request, env) {
   const f = await readForm(request);
   if (!f) return simplePage("Something went wrong", "We could not read that form. Please <a href=\"/alerts\">try again</a>.", "/alerts", 400);
   const showForm = async (error, status = 400) => htmlResp(page({ title: "Job alerts — Startboard", path: "/alerts", body: formBody(env, { mode: "subscribe", v: { ...parseCriteria(f), email: String(f.email || "").slice(0, 254) }, ts: await makeTs(env), error }) }), status, NOINDEX);
-  const generic = () => simplePage("Check your email", "If that address can receive mail, a confirmation link is on its way. Your alert starts only after you click it. It can take a few minutes; check spam too.", "/alerts");
+  const generic = () => new Response(null, { status: 303, headers: { location: "/alerts/sent", "cache-control": "no-store" } });
 
   // Bot defenses: per-IP rate limit first, then honeypot and minimum fill time (silent for bots).
   const ck = await clientKey(env, request);
@@ -484,6 +493,7 @@ export async function handleAlerts(request, env) {
   try {
     if (m === "GET" || m === "HEAD") {
       if (path === "/alerts") return await handleForm(request, env);
+      if (path === "/alerts/sent") return simplePage("Check your email", "If that address can receive mail, a confirmation link is on its way. Your alert starts only after you click it. It can take a few minutes; check spam too.", "/alerts/sent");
       if (path === "/alerts/confirm") return await handleConfirm(request, env);
       if (path === "/alerts/unsubscribe") return await handleUnsubscribe(request, env);
       if (path === "/alerts/manage") return await handleManage(request, env);
