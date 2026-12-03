@@ -13,13 +13,13 @@ import {
   renderJobPage, renderSourcesPage, buildSitemap,
 } from "./pages.js";
 import {
-  renderGuidesIndex, renderEntryLevelPage, renderEquityGuide,
+  renderGuidesIndex, renderEntryLevelPage, renderInternshipsPage, renderEquityGuide,
   renderIndustriesHub, renderAiEngineersPage, renderRemoteFintechPage,
   renderSalesPayPage, renderPmPage, renderFundingHub, renderRaisedThisMonth,
   renderNewlyFundedHiring, renderMajorVcPage, renderEmergingPage,
 } from "./content.js";
 import { renderBlogIndex, renderBlogPost } from "./blog.js";
-import { renderLocationsHub, renderLocationPage } from "./locations.js";
+import { renderLocationsHub, renderLocationPage, renderLocationRolePage } from "./locations.js";
 import { similarJobs } from "./filters.js";
 import { handleAlerts, runAlerts, buildAlertFeed, injectHomeLink, enabled as alertsEnabled, ALERT_CRON } from "./alerts.js";
 
@@ -541,7 +541,17 @@ async function handlePages(request, env) {
   if (path === "/sitemap.xml") {
     let sm = await env.BOARD.get("sitemap");
     if (!sm) sm = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE}/</loc></url></urlset>`;
-    if (!sm.includes("/blog/startup-jobs-that-pay-over-150k")) {
+    if (!sm.includes("/guides/startup-internships")) {
+      const cat = await kvJson(env, "catalog", { companies: [], jobs: [] });
+      if ((cat.jobs || []).length) {
+        const lastmod = (new Date()).toISOString().slice(0, 10);
+        sm = buildSitemap(lastmod, cat.companies || [], cat.jobs || []);
+        await env.BOARD.put("sitemap", sm);
+      } else if (!sm.includes("/guides/startup-internships")) {
+        const lastmod = (new Date()).toISOString().slice(0, 10);
+        sm = sm.replace("</urlset>", `  <url><loc>${SITE}/guides/startup-internships</loc><lastmod>${lastmod}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>\n</urlset>`);
+      }
+    } else if (!sm.includes("/blog/startup-jobs-that-pay-over-150k")) {
       const lastmod = (new Date()).toISOString().slice(0, 10);
       const extra = EXTRA_SITEMAP_PATHS.map((loc) => `  <url><loc>${SITE}${loc}</loc><lastmod>${lastmod}</lastmod><changefreq>daily</changefreq><priority>0.7</priority></url>`).join("\n");
       sm = sm.replace("</urlset>", extra + "\n</urlset>");
@@ -611,6 +621,10 @@ async function handlePages(request, env) {
     const snap = await snapForPages();
     return new Response(renderEntryLevelPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
   }
+  if (path === "/guides/startup-internships") {
+    const snap = await snapForPages();
+    return new Response(renderInternshipsPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
+  }
   if (path === "/guides/startup-equity-and-stock-options") {
     const snap = await snapForPages();
     return new Response(renderEquityGuide(snap.generatedAtEt), { headers: HTML_HEADERS });
@@ -670,6 +684,13 @@ async function handlePages(request, env) {
     const snap = await snapForPages();
     return new Response(renderLocationsHub(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
   }
+  const locRole = path.match(/^\/locations\/([a-z0-9-]+)\/([a-z0-9-]+)$/);
+  if (locRole) {
+    const snap = await snapForPages();
+    const html = renderLocationRolePage(locRole[1], locRole[2], snap.jobs || [], snap.generatedAtEt);
+    if (!html) return new Response(layout404(), { status: 404, headers: HTML_HEADERS });
+    return new Response(html, { headers: HTML_HEADERS });
+  }
   const loc = path.match(/^\/locations\/([a-z0-9-]+)$/);
   if (loc) {
     const snap = await snapForPages();
@@ -689,7 +710,7 @@ export default {
     try {
       const url = new URL(request.url);
       const host = url.hostname.toLowerCase();
-      if (REDIRECT_HOSTS.has(host)) {
+      if (url.protocol === "http:" || REDIRECT_HOSTS.has(host)) {
         return new Response(null, {
           status: 301,
           headers: {
@@ -719,10 +740,13 @@ export default {
         const r = await handleAlerts(request, env);
         if (r) return r;
       }
+      const assetRequest = url.protocol === "http:"
+        ? new Request("https:" + request.url.slice("http:".length), request)
+        : request;
       if (path === "/" && request.method === "GET" && alertsEnabled(env)) {
-        return injectHomeLink(await env.ASSETS.fetch(request));
+        return injectHomeLink(await env.ASSETS.fetch(assetRequest));
       }
-      return env.ASSETS.fetch(request);
+      return env.ASSETS.fetch(assetRequest);
     } catch (e) {
       return new Response("Error", { status: 500 });
     }

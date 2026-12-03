@@ -52,6 +52,17 @@ export function isRemoteJob(j) {
   return /\bremote\b/i.test(String(j.location || ""));
 }
 
+export function isInternshipJob(j) {
+  return /\b(intern(?:ship|s)?|co-?op)\b/i.test(`${j.title || ""} ${j.level || ""}`);
+}
+
+/** Minimum open roles before a city+role landing page is indexed and sitemapped. */
+export const COMBO_MIN_OPEN = 3;
+
+export function jobsInMetroDept(jobs, metro, dept) {
+  return jobsInMetro(jobs, metro).filter((j) => (j.dept || "Operations") === dept);
+}
+
 export function hasStatedSalary(j) {
   return !!(j.salMin || j.salMax || j.salText);
 }
@@ -201,6 +212,7 @@ export function findMetro(slug) {
 
 export const GUIDE_PAGES = [
   { path: "/guides/startup-jobs-with-no-experience", title: "Startup jobs with no experience" },
+  { path: "/guides/startup-internships", title: "Startup internships in the USA" },
   { path: "/guides/startup-equity-and-stock-options", title: "How startup equity and stock options work" },
 ];
 

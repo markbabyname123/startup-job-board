@@ -1,18 +1,24 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-US">
 <head>
-<!-- asset-version: 2026-12-03a -->
+<!-- asset-version: 2026-12-03b -->
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<title>Startboard — USA Startup Jobs</title>
-<meta name="description" content="New and early-stage startup jobs in the USA. Updated daily from official career pages and public feeds. Every Apply link goes to the original posting." />
+<title>Startup jobs in the USA — Startboard</title>
+<meta name="description" content="Official startup jobs in the USA, including remote-US roles. Updated daily from company career pages and public feeds. Every Apply link goes to the original posting." />
 <link rel="canonical" href="https://startupjobsusa.com/" />
 <meta name="robots" content="index,follow" />
-<meta property="og:title" content="Startboard — USA Startup Jobs" />
-<meta property="og:description" content="New and early-stage startup jobs in the USA. Updated daily, with links to the official postings." />
+<meta property="og:title" content="Startup jobs in the USA — Startboard" />
+<meta property="og:description" content="Official startup jobs in the USA, including remote-US roles. Updated daily, with links to the original postings." />
 <meta property="og:url" content="https://startupjobsusa.com/" />
 <meta property="og:type" content="website" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+  {"@type":"WebSite","name":"Startboard","alternateName":["Startup Jobs USA","startupjobsusa.com"],"url":"https://startupjobsusa.com/","description":"Official startup jobs in the USA, including remote-US roles, from company career pages and attributed public feeds."},
+  {"@type":"Organization","name":"Startboard","url":"https://startupjobsusa.com/"}
+]}
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d4ed8'/%3E%3Cpath d='M16 6 7 11v10l9 5 9-5V11l-9-5Z' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -238,6 +244,7 @@
     <nav class="nav-links" aria-label="Primary">
       <a href="#jobs">Browse Jobs</a>
       <a href="/locations">Locations</a>
+      <a href="/roles">Roles</a>
       <a href="/industries">Industries</a>
       <a href="/companies">Companies</a>
       <a href="/blog">Blog</a>
@@ -346,6 +353,36 @@
     <!-- ROLES + DIRECTORY -->
     <div class="two-col">
       <section id="roles">
+        <div class="section-head" style="margin-top:28px"><h2>Startup jobs by US city and role</h2></div>
+        <div class="role-grid">
+          <div class="role-group"><h4>Remote and major cities</h4>
+            <a href="/locations/remote">Remote startup jobs (USA)</a>
+            <a href="/locations/new-york-city">Startup jobs in New York City</a>
+            <a href="/locations/san-francisco">Startup jobs in San Francisco</a>
+            <a href="/locations/los-angeles">Startup jobs in Los Angeles</a>
+            <a href="/locations/seattle">Startup jobs in Seattle</a>
+            <a href="/locations/boston">Startup jobs in Boston</a>
+            <a href="/locations/austin">Startup jobs in Austin</a>
+            <a href="/locations/chicago">Startup jobs in Chicago</a>
+          </div>
+          <div class="role-group"><h4>More US cities</h4>
+            <a href="/locations/denver">Denver</a>
+            <a href="/locations/miami">Miami</a>
+            <a href="/locations/washington-dc">Washington, DC</a>
+            <a href="/locations/atlanta">Atlanta</a>
+            <a href="/locations/dallas">Dallas–Fort Worth</a>
+            <a href="/locations">All US cities</a>
+          </div>
+          <div class="role-group"><h4>By role</h4>
+            <a href="/roles/engineering">Engineering jobs</a>
+            <a href="/roles/product">Product jobs</a>
+            <a href="/roles/design">Design jobs</a>
+            <a href="/roles/sales">Sales jobs</a>
+            <a href="/roles/data">Data jobs</a>
+            <a href="/guides/startup-internships">Startup internships</a>
+            <a href="/roles">All roles</a>
+          </div>
+        </div>
         <div class="section-head" style="margin-top:28px"><h2>Browse jobs by role</h2></div>
         <div class="role-grid" id="roleGrid"></div>
       </section>
@@ -366,8 +403,8 @@
         <p>USA jobs from official startup career pages and public feeds that allow reuse. Updated daily. Every listing links back to the original posting.</p>
         <p class="mono" style="font-size:12px" id="footUpdated">Official snapshot: Dec 1, 2026 · 9:32 AM ET</p>
       </div>
-      <div><h4>Job Seekers</h4><a href="#jobs">Browse Jobs</a><a href="/companies">All Companies</a><a href="/roles">Jobs by Role</a><a href="/blog/startup-jobs-that-pay-over-150k">Salary $150k+ (stated)</a><a href="/locations/remote">Remote Jobs</a><a href="/guides/startup-jobs-with-no-experience">No experience</a></div>
-      <div><h4>Browse</h4><a href="/roles/engineering">Engineering</a><a href="/roles/product">Product</a><a href="/industries">Industries</a><a href="/locations">Locations</a><a href="/funding">Funding</a><a href="/companies">All Startups</a></div>
+      <div><h4>Job Seekers</h4><a href="#jobs">Browse Jobs</a><a href="/companies">All Companies</a><a href="/roles">Jobs by Role</a><a href="/blog/startup-jobs-that-pay-over-150k">Salary $150k+ (stated)</a><a href="/locations/remote">Remote Jobs</a><a href="/guides/startup-internships">Internships</a><a href="/guides/startup-jobs-with-no-experience">No experience</a></div>
+      <div><h4>Browse</h4><a href="/roles/engineering">Engineering</a><a href="/roles/product">Product</a><a href="/locations/new-york-city">New York City</a><a href="/locations/san-francisco">San Francisco</a><a href="/industries">Industries</a><a href="/locations">Locations</a><a href="/funding">Funding</a><a href="/companies">All Startups</a></div>
       <div><h4>About</h4><a href="/sources">Sources and terms</a><a href="/blog">Blog</a><a href="/guides">Guides</a><a href="/guides/startup-equity-and-stock-options">Equity guide</a><a href="#top">Back to top ↑</a></div>
     </div>
   </div>

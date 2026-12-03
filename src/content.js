@@ -1,7 +1,7 @@
 import { htmlEscape } from "./board.js";
 import { layout, jobCard } from "./pages.js";
 import {
-  openJobs, groupCompanies, isEntryLevelJob, hasAiSignal, isEngineeringRole,
+  openJobs, groupCompanies, isEntryLevelJob, isInternshipJob, hasAiSignal, isEngineeringRole,
   hasFintechSignal, isSalesRole, isPmRole, isRemoteJob, hasStatedSalary,
   jobsOverSalary, normalizeStage, isYcBacked, isEarlyStage, isSeriesA,
   statedBacker, METROS, countByMetro, jobsInMetro, findMetro, similarJobs,
@@ -64,6 +64,32 @@ export function renderEntryLevelPage(jobs, generatedAtEt) {
     title: "Startup jobs with no experience (USA) — Startboard",
     description: "Intern, new-grad, junior, and entry-level USA startup jobs, filtered from official postings by title and level keywords.",
     path: "/guides/startup-jobs-with-no-experience",
+    robots: matches.length ? "index,follow" : "noindex,follow",
+    body,
+  });
+}
+
+export function renderInternshipsPage(jobs, generatedAtEt) {
+  const matches = openJobs(jobs).filter(isInternshipJob);
+  const companies = groupCompanies(matches);
+  const remote = matches.filter(isRemoteJob);
+  const empty = matches.length
+    ? ""
+    : `<div class="notice"><strong>No internships in this snapshot.</strong> We only list a role here when the official title or level includes intern, internship, or co-op. Browse <a href="/guides/startup-jobs-with-no-experience">entry-level and junior roles</a> or <a href="/">all open jobs</a> instead.</div>`;
+  const body = `<h1>Startup internships in the USA</h1>
+    <p class="lede">Official intern, internship, and co-op roles at US startups, including remote-US internships. ${asOf(generatedAtEt)}</p>
+    <p>${matches.length} open internship${matches.length===1?"":"s"} at ${companies.length} compan${companies.length===1?"y":"ies"} in this snapshot${remote.length ? `, including ${remote.length} remote-friendly` : ""}.</p>
+    <p>These are current postings whose official title or level uses intern, internship, or co-op wording. Read the company listing for eligibility, term dates, and whether the role is paid. We do not invent those details.</p>
+    ${empty}
+    <h2>Open internships</h2>
+    ${listOrNote(matches, "No intern or co-op titles are in the current snapshot.")}
+    <h2>Companies hiring interns</h2>
+    <div class="grid">${companies.slice(0, 48).map(companyCard).join("") || "<p>None in this snapshot.</p>"}</div>
+    ${moreLinks([{href:"/guides/startup-jobs-with-no-experience",label:"Entry-level and junior jobs"},{href:"/locations/remote",label:"Remote US jobs"},{href:"/roles",label:"Browse by role"}])}`;
+  return layout({
+    title: "Startup internships in the USA — Startboard",
+    description: "Official intern, internship, and co-op roles at US startups, including remote-US internships, from employer boards and attributed feeds.",
+    path: "/guides/startup-internships",
     robots: matches.length ? "index,follow" : "noindex,follow",
     body,
   });

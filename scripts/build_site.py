@@ -586,11 +586,11 @@ def patch_html(text: str, jobs_js: str, snapshot_count: int, snapshot_stamp: str
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 """
-    new_head = f"""<title>Startboard — USA Startup Jobs</title>
+    new_head = f"""<title>Startup jobs in the USA — Startboard</title>
 <meta name="description" content="A free USA-focused board of live roles from official startup hiring feeds, including Stripe, OpenAI, Anthropic, Notion, Ramp, and more. Apply on the company's own posting." />
 <link rel="canonical" href="{LIVE_URL}/" />
 <meta name="robots" content="index,follow" />
-<meta property="og:title" content="Startboard — USA Startup Jobs" />
+<meta property="og:title" content="Startup jobs in the USA — Startboard" />
 <meta property="og:description" content="Live USA roles from official startup hiring feeds. No staffing-agency spam. Apply on the company's own posting." />
 <meta property="og:url" content="{LIVE_URL}/" />
 <meta property="og:type" content="website" />
