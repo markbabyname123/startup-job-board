@@ -55,6 +55,13 @@ ${robotsTag}
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>${CSS}</style>
 ${ld}
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-44W73Y28SY"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-44W73Y28SY');
+</script>
 </head>
 <body>
 <header><div class="wrap row">
