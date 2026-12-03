@@ -20,7 +20,7 @@ import {
 } from "./content.js";
 import { renderBlogIndex, renderBlogPost } from "./blog.js";
 import { renderLocationsHub, renderLocationPage, renderLocationRolePage } from "./locations.js";
-import { similarJobs } from "./filters.js";
+import { similarJobs, METROS, BLOG_POSTS } from "./filters.js";
 import { handleAlerts, runAlerts, buildAlertFeed, injectHomeLink, enabled as alertsEnabled, ALERT_CRON } from "./alerts.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120" };
@@ -54,6 +54,140 @@ async function kvPut(env, key, value) {
   }
   throw last;
 }
+
+
+const memCache = new Map();
+const MEM_TTL_MS = 120000;
+const JSHARD_COUNT = 16;
+
+async function kvJsonCached(env, key, fallback) {
+  const hit = memCache.get(key);
+  if (hit && hit.exp > Date.now()) return hit.val;
+  const val = await kvJson(env, key, fallback);
+  memCache.set(key, { exp: Date.now() + MEM_TTL_MS, val });
+  return val;
+}
+
+function jobShardKey(cslug) {
+  let h = 0;
+  const s = String(cslug || "");
+  for (let i = 0; i < s.length; i++) h = Math.imul(h, 31) + s.charCodeAt(i) | 0;
+  return "jshard:" + ((h >>> 0) % JSHARD_COUNT).toString(16);
+}
+
+function roleCounts(allJobs) {
+  const counts = {};
+  for (const j of allJobs || []) {
+    const d = j.dept || "Operations";
+    counts[d] = counts[d] || { open: 0, closed: 0 };
+    if (j.status === "open") counts[d].open++; else counts[d].closed++;
+  }
+  return counts;
+}
+
+function mergeJobRecord(slim, full) {
+  if (!full) return slim;
+  const rec = { ...slim, ...full };
+  return rec;
+}
+
+async function writeHttpIndexes(env, snap, companyList, allForSitemap) {
+  const et = snap.generatedAtEt || "";
+  const snapJobs = snap.jobs || [];
+  await kvPut(env, "siteMeta", { generatedAt: snap.generatedAt, generatedAtEt: et, count: snap.count || snapJobs.length });
+  const index = {};
+  for (const c of companyList || []) if (c && c.slug) index[c.slug] = c;
+  await kvPut(env, "companyIndex", index);
+  await kvPut(env, "rolesIndex", roleCounts(allForSitemap));
+
+  const shards = Array.from({ length: JSHARD_COUNT }, () => []);
+  const descBy = new Map();
+  for (const j of snapJobs) descBy.set(String(j.companySlug || "") + "/" + String(j.slug || ""), j);
+  const seen = new Set();
+  for (const j of allForSitemap || []) {
+    const k = String(j.companySlug || "") + "/" + String(j.slug || "");
+    seen.add(k);
+    const rec = mergeJobRecord(j, descBy.get(k));
+    let h = 0;
+    const s = String(j.companySlug || "");
+    for (let i = 0; i < s.length; i++) h = Math.imul(h, 31) + s.charCodeAt(i) | 0;
+    shards[(h >>> 0) % JSHARD_COUNT].push(rec);
+  }
+  for (const j of snapJobs) {
+    const k = String(j.companySlug || "") + "/" + String(j.slug || "");
+    if (seen.has(k)) continue;
+    let h = 0;
+    const s = String(j.companySlug || "");
+    for (let i = 0; i < s.length; i++) h = Math.imul(h, 31) + s.charCodeAt(i) | 0;
+    shards[(h >>> 0) % JSHARD_COUNT].push(j);
+  }
+  for (let i = 0; i < JSHARD_COUNT; i++) {
+    await kvPut(env, "jshard:" + i.toString(16), shards[i]);
+  }
+
+  const jobs = snapJobs;
+  const pages = {
+    "/sources": renderSourcesPage(),
+    "/companies": renderCompaniesIndex(companyList || [], et),
+    "/roles": renderRolesIndex(roleCounts(allForSitemap), et),
+    "/guides": renderGuidesIndex(et),
+    "/guides/startup-jobs-with-no-experience": renderEntryLevelPage(jobs, et),
+    "/guides/startup-internships": renderInternshipsPage(jobs, et),
+    "/guides/startup-equity-and-stock-options": renderEquityGuide(et),
+    "/industries": renderIndustriesHub(jobs, et),
+    "/industries/ai-startups-hiring-engineers": renderAiEngineersPage(jobs, et),
+    "/industries/remote-fintech-startup-jobs": renderRemoteFintechPage(jobs, et),
+    "/industries/highest-paying-startup-sales-jobs": renderSalesPayPage(jobs, et),
+    "/industries/product-management-careers": renderPmPage(jobs, et),
+    "/funding": renderFundingHub(jobs, et),
+    "/funding/raised-this-month": renderRaisedThisMonth(jobs, et),
+    "/funding/newly-funded-hiring": renderNewlyFundedHiring(jobs, et),
+    "/funding/backed-by-major-vc": renderMajorVcPage(jobs, et),
+    "/funding/emerging-american-startups": renderEmergingPage(jobs, et),
+    "/blog": renderBlogIndex(et),
+    "/locations": renderLocationsHub(jobs, et),
+  };
+  for (const [dept, slug] of Object.entries(DEPT_SLUGS)) {
+    const list = (allForSitemap || []).filter((j) => (j.dept || "Operations") === dept);
+    pages["/roles/" + slug] = renderRolePage(dept, list, et);
+  }
+  for (const p of BLOG_POSTS || []) {
+    const html = renderBlogPost(p.slug, jobs, et);
+    if (html) pages["/blog/" + p.slug] = html;
+  }
+  for (const m of METROS || []) {
+    const html = renderLocationPage(m.slug, jobs, et);
+    if (html) pages["/locations/" + m.slug] = html;
+    for (const [dept, slug] of Object.entries(DEPT_SLUGS)) {
+      const html2 = renderLocationRolePage(m.slug, slug, jobs, et);
+      if (html2) pages["/locations/" + m.slug + "/" + slug] = html2;
+    }
+  }
+  for (const [path, html] of Object.entries(pages)) {
+    if (html) await kvPut(env, "page:" + path, html);
+  }
+}
+
+async function ensureHttpIndexes(env) {
+  const snap = await kvJson(env, "snapshot", null);
+  if (!snap || !snap.jobs || !snap.jobs.length) return { ok: false, reason: "no snapshot" };
+  const meta = await kvJson(env, "siteMeta", null);
+  const probe = await env.BOARD.get("page:/locations");
+  if (meta && meta.generatedAt === snap.generatedAt && probe) return { ok: true, skipped: "fresh" };
+  const cat = await kvJson(env, "catalog", { companies: [], jobs: [] });
+  await writeHttpIndexes(env, snap, cat.companies || [], cat.jobs || []);
+  return { ok: true, built: true, pages: true };
+}
+
+function cacheRequest(url) {
+  const u = typeof url === "string" ? new URL(url) : url;
+  return new Request(SITE + u.pathname, { method: "GET" });
+}
+
+function canUseEdgeCache(request, path) {
+  return request.method === "GET" && !path.startsWith("/alerts") && !path.startsWith("/api/");
+}
+
 
 async function getMeta(env) {
   return await kvJson(env, "meta", {
@@ -415,12 +549,15 @@ async function loadAllPacks(env) {
 }
 
 async function rebuildSnapshot(env, note) {
-  const packs = await loadAllPacks(env);
+  const keys = await listPackKeys(env);
   const status = await kvJson(env, "status", {});
   let open = [];
   const companies = {};
   const allForSitemap = [];
-  for (const { key, pack } of packs) {
+  let loaded = 0;
+  const ingest = (key, pack) => {
+    if (!pack || !pack.companies) return;
+    loaded++;
     for (const [slug, rec] of Object.entries(pack.companies || {})) {
       const arch = rec.jobs || [];
       const cname = rec.name || slug;
@@ -445,6 +582,17 @@ async function rebuildSnapshot(env, note) {
           workplace: j.workplace || "", pack: key, bucket: cname,
         });
       }
+    }
+  };
+  for (const key of keys) {
+    const pack = await kvJson(env, key, null);
+    ingest(key, pack);
+  }
+  if (!loaded) {
+    for (const bucket of Object.keys(status)) {
+      const arch = await kvJson(env, "archive:" + bucket, []);
+      if (!arch || !arch.length) continue;
+      ingest("archive:" + bucket, { companies: { [companySlug(bucket)]: { name: bucket, jobs: arch, info: status[bucket] || {} } } });
     }
   }
   open = dedupeJobs(sortNewest(open));
@@ -477,6 +625,11 @@ async function rebuildSnapshot(env, note) {
   const lastmod = snap.generatedAt.slice(0, 10);
   const sm = buildSitemap(lastmod, companyList, allForSitemap);
   await env.BOARD.put("sitemap", sm);
+  try {
+    await writeHttpIndexes(env, snap, companyList, allForSitemap);
+  } catch (e) {
+    console.log("http indexes failed " + String((e && e.message) || e).slice(0, 80).replace(/[^\w :.-]/g, ""));
+  }
   return { count: open.length, companies: companyList.length };
 }
 
@@ -528,6 +681,9 @@ async function handlePages(request, env) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
 
+  const pre = await env.BOARD.get("page:" + path);
+  if (pre) return new Response(pre, { headers: HTML_HEADERS });
+
   if (path === "/snapshot.json" || path === "/jobs.json") {
     // Serve the stored JSON string as-is to avoid a costly parse/stringify on every homepage load.
     const raw = await env.BOARD.get("snapshot");
@@ -539,166 +695,62 @@ async function handlePages(request, env) {
     return new Response(raw || "{\"byUrl\":{},\"byKey\":{}}", { headers: JSON_HEADERS });
   }
   if (path === "/sitemap.xml") {
-    let sm = await env.BOARD.get("sitemap");
-    if (!sm) sm = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE}/</loc></url></urlset>`;
-    if (!sm.includes("/guides/startup-internships")) {
-      const cat = await kvJson(env, "catalog", { companies: [], jobs: [] });
-      if ((cat.jobs || []).length) {
-        const lastmod = (new Date()).toISOString().slice(0, 10);
-        sm = buildSitemap(lastmod, cat.companies || [], cat.jobs || []);
-        await env.BOARD.put("sitemap", sm);
-      } else if (!sm.includes("/guides/startup-internships")) {
-        const lastmod = (new Date()).toISOString().slice(0, 10);
-        sm = sm.replace("</urlset>", `  <url><loc>${SITE}/guides/startup-internships</loc><lastmod>${lastmod}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>\n</urlset>`);
-      }
-    } else if (!sm.includes("/blog/startup-jobs-that-pay-over-150k")) {
-      const lastmod = (new Date()).toISOString().slice(0, 10);
-      const extra = EXTRA_SITEMAP_PATHS.map((loc) => `  <url><loc>${SITE}${loc}</loc><lastmod>${lastmod}</lastmod><changefreq>daily</changefreq><priority>0.7</priority></url>`).join("\n");
-      sm = sm.replace("</urlset>", extra + "\n</urlset>");
-    }
+    const sm = await env.BOARD.get("sitemap") || `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE}/</loc></url></urlset>`;
     return new Response(sm, { headers: XML_HEADERS });
   }
   if (path === "/sources") return new Response(renderSourcesPage(), { headers: HTML_HEADERS });
 
+  const siteMeta = await kvJsonCached(env, "siteMeta", null);
+  const generatedAtEt = (siteMeta && siteMeta.generatedAtEt) || "";
+
   if (path === "/companies") {
-    const cat = await kvJson(env, "catalog", { companies: [], generatedAtEt: "" });
-    return new Response(renderCompaniesIndex(cat.companies || [], cat.generatedAtEt), { headers: HTML_HEADERS });
+    const index = await kvJsonCached(env, "companyIndex", {});
+    return new Response(renderCompaniesIndex(Object.values(index || {}), generatedAtEt), { headers: HTML_HEADERS });
   }
   const co = path.match(/^\/companies\/([^/]+)$/);
   if (co) {
     const slug = decodeURIComponent(co[1]);
-    const cat = await kvJson(env, "catalog", { companies: [], generatedAtEt: "" });
-    const entry = (cat.companies || []).find((c) => c.slug === slug);
-    if (!entry) return new Response(renderCompanyPage(slug, [], cat.generatedAtEt), { status: 404, headers: HTML_HEADERS });
-    const jobs = await jobsForCompany(env, entry, slug);
-    return new Response(renderCompanyPage(entry.company, jobs, cat.generatedAtEt), { headers: HTML_HEADERS });
+    const index = await kvJsonCached(env, "companyIndex", {});
+    const entry = (index || {})[slug];
+    const jobs = await jobsFromShard(env, slug);
+    if (!entry) return new Response(renderCompanyPage(slug, jobs || [], generatedAtEt), { status: 404, headers: HTML_HEADERS });
+    return new Response(renderCompanyPage(entry.company, jobs || [], generatedAtEt), { headers: HTML_HEADERS });
   }
   if (path === "/roles") {
-    const cat = await kvJson(env, "catalog", { jobs: [], generatedAtEt: "" });
-    const counts = {};
-    for (const j of cat.jobs || []) {
-      const d = j.dept || "Operations";
-      counts[d] = counts[d] || { open: 0, closed: 0 };
-      if (j.status === "open") counts[d].open++; else counts[d].closed++;
-    }
-    return new Response(renderRolesIndex(counts, cat.generatedAtEt), { headers: HTML_HEADERS });
+    const counts = await kvJsonCached(env, "rolesIndex", {});
+    return new Response(renderRolesIndex(counts || {}, generatedAtEt), { headers: HTML_HEADERS });
   }
   const role = path.match(/^\/roles\/([^/]+)$/);
   if (role) {
     const slug = role[1];
     const dept = Object.keys(DEPT_SLUGS).find((k) => DEPT_SLUGS[k] === slug) || "Operations";
-    const cat = await kvJson(env, "catalog", { jobs: [], generatedAtEt: "", companies: [] });
-    // catalog jobs are slim; load archives for matching titles is heavy.
-    // Use slim catalog entries for listing; job pages load full records.
-    const jobs = (cat.jobs || []).filter((j) => (j.dept || "Operations") === dept).map((j) => ({
-      ...j, companySlug: j.companySlug, title: j.title, company: j.company, location: j.location || "", workplace: "", source: "", status: j.status,
-    }));
-    return new Response(renderRolePage(dept, jobs, cat.generatedAtEt), { headers: HTML_HEADERS });
+    // Listing HTML should be pre-rendered; this fallback avoids parsing the 4.8MB catalog.
+    return new Response(renderRolePage(dept, [], generatedAtEt), { headers: HTML_HEADERS });
   }
   const jobp = path.match(/^\/jobs\/([^/]+)\/([^/]+)$/);
   if (jobp) {
     const cslug = decodeURIComponent(jobp[1]);
     const jslug = decodeURIComponent(jobp[2]);
-    const cat = await kvJson(env, "catalog", { companies: [] });
-    const entry = (cat.companies || []).find((c) => c.slug === cslug);
-    const slim = (cat.jobs || []).find((j) => j.companySlug === cslug && j.slug === jslug);
-    const jobs = await jobsForCompany(env, entry || slim || {}, cslug);
-    const job = jobs.find((j) => j.slug === jslug && ((j.companySlug || companySlug(j.company)) === cslug));
+    const jobs = await jobsFromShard(env, cslug);
+    const job = (jobs || []).find((j) => j.slug === jslug && ((j.companySlug || companySlug(j.company)) === cslug));
     if (!job) return new Response(layout404(), { status: 404, headers: HTML_HEADERS });
-    const sameCo = jobs.filter((j) => (j.companySlug || companySlug(j.company)) === cslug);
-    const pool = (cat.jobs || []).concat(sameCo);
-    const related = similarJobs(job, pool, 6);
+    const sameCo = (jobs || []).filter((j) => (j.companySlug || companySlug(j.company)) === cslug);
+    const related = similarJobs(job, sameCo, 6);
     return new Response(renderJobPage(job, sameCo, related), { headers: HTML_HEADERS });
   }
 
-  const snapForPages = async () => await loadSnapJobs(env);
-
-  if (path === "/guides") {
-    const snap = await snapForPages();
-    return new Response(renderGuidesIndex(snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  if (path === "/guides/startup-jobs-with-no-experience") {
-    const snap = await snapForPages();
-    return new Response(renderEntryLevelPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  if (path === "/guides/startup-internships") {
-    const snap = await snapForPages();
-    return new Response(renderInternshipsPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  if (path === "/guides/startup-equity-and-stock-options") {
-    const snap = await snapForPages();
-    return new Response(renderEquityGuide(snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  if (path === "/industries") {
-    const snap = await snapForPages();
-    return new Response(renderIndustriesHub(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  if (path === "/industries/ai-startups-hiring-engineers") {
-    const snap = await snapForPages();
-    return new Response(renderAiEngineersPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  if (path === "/industries/remote-fintech-startup-jobs") {
-    const snap = await snapForPages();
-    return new Response(renderRemoteFintechPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  if (path === "/industries/highest-paying-startup-sales-jobs") {
-    const snap = await snapForPages();
-    return new Response(renderSalesPayPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  if (path === "/industries/product-management-careers") {
-    const snap = await snapForPages();
-    return new Response(renderPmPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  if (path === "/funding") {
-    const snap = await snapForPages();
-    return new Response(renderFundingHub(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  if (path === "/funding/raised-this-month") {
-    const snap = await snapForPages();
-    return new Response(renderRaisedThisMonth(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  if (path === "/funding/newly-funded-hiring") {
-    const snap = await snapForPages();
-    return new Response(renderNewlyFundedHiring(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  if (path === "/funding/backed-by-major-vc") {
-    const snap = await snapForPages();
-    return new Response(renderMajorVcPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  if (path === "/funding/emerging-american-startups") {
-    const snap = await snapForPages();
-    return new Response(renderEmergingPage(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  if (path === "/blog") {
-    const snap = await snapForPages();
-    return new Response(renderBlogIndex(snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  const blog = path.match(/^\/blog\/([a-z0-9-]+)$/);
-  if (blog) {
-    const snap = await snapForPages();
-    const html = renderBlogPost(blog[1], snap.jobs || [], snap.generatedAtEt);
-    if (!html) return new Response(layout404(), { status: 404, headers: HTML_HEADERS });
-    return new Response(html, { headers: HTML_HEADERS });
-  }
-  if (path === "/locations") {
-    const snap = await snapForPages();
-    return new Response(renderLocationsHub(snap.jobs || [], snap.generatedAtEt), { headers: HTML_HEADERS });
-  }
-  const locRole = path.match(/^\/locations\/([a-z0-9-]+)\/([a-z0-9-]+)$/);
-  if (locRole) {
-    const snap = await snapForPages();
-    const html = renderLocationRolePage(locRole[1], locRole[2], snap.jobs || [], snap.generatedAtEt);
-    if (!html) return new Response(layout404(), { status: 404, headers: HTML_HEADERS });
-    return new Response(html, { headers: HTML_HEADERS });
-  }
-  const loc = path.match(/^\/locations\/([a-z0-9-]+)$/);
-  if (loc) {
-    const snap = await snapForPages();
-    const html = renderLocationPage(loc[1], snap.jobs || [], snap.generatedAtEt);
-    if (!html) return new Response(layout404(), { status: 404, headers: HTML_HEADERS });
-    return new Response(html, { headers: HTML_HEADERS });
-  }
+  // Guides, industries, funding, blog, and location listings are pre-rendered into page:* keys.
+  // If a key is missing (before the first index write), render timestamp-only pages cheaply
+  // and avoid parsing the 2.5MB snapshot on the hot path.
+  if (path === "/guides") return new Response(renderGuidesIndex(generatedAtEt), { headers: HTML_HEADERS });
+  if (path === "/guides/startup-equity-and-stock-options") return new Response(renderEquityGuide(generatedAtEt), { headers: HTML_HEADERS });
+  if (path === "/blog") return new Response(renderBlogIndex(generatedAtEt), { headers: HTML_HEADERS });
   return null;
+}
+
+async function jobsFromShard(env, cslug) {
+  const arr = await kvJsonCached(env, jobShardKey(cslug), []);
+  return (arr || []).filter((j) => (j.companySlug || companySlug(j.company)) === cslug);
 }
 
 function layout404() {
@@ -727,26 +779,52 @@ export default {
           headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },
         });
       }
-      if (path === "/snapshot.json" || path === "/jobs.json" || path === "/salaries.json" || path === "/sitemap.xml" || path.startsWith("/companies") || path.startsWith("/roles") || path.startsWith("/jobs/") || path === "/sources" || path.startsWith("/guides") || path.startsWith("/industries") || path.startsWith("/funding") || path.startsWith("/blog") || path.startsWith("/locations")) {
-        const page = await handlePages(request, env);
-        if (page) {
-          if ((path === "/snapshot.json" || path === "/jobs.json") && page.status === 503) {
-            ctx.waitUntil(processOne(env).catch(() => {}));
+
+      const useCache = canUseEdgeCache(request, path);
+      if (useCache) {
+        try {
+          const hit = await caches.default.match(cacheRequest(url));
+          if (hit) {
+            const headers = new Headers(hit.headers);
+            headers.set("x-startboard-cache", "hit");
+            return new Response(hit.body, { status: hit.status, headers });
           }
-          return page;
+        } catch (e) { /* Cache API may be unavailable on workers.dev */ }
+      }
+
+      const respond = async () => {
+        if (path === "/snapshot.json" || path === "/jobs.json" || path === "/salaries.json" || path === "/sitemap.xml" || path.startsWith("/companies") || path.startsWith("/roles") || path.startsWith("/jobs/") || path === "/sources" || path.startsWith("/guides") || path.startsWith("/industries") || path.startsWith("/funding") || path.startsWith("/blog") || path.startsWith("/locations")) {
+          const page = await handlePages(request, env);
+          if (page) {
+            if ((path === "/snapshot.json" || path === "/jobs.json") && page.status === 503) {
+              ctx.waitUntil(processOne(env).catch(() => {}));
+            }
+            return page;
+          }
         }
+        if (path.startsWith("/alerts") || path.startsWith("/api/alerts/")) {
+          const r = await handleAlerts(request, env);
+          if (r) return r;
+        }
+        const assetRequest = request;
+        if ((path === "/" || path === "") && request.method === "GET" && alertsEnabled(env)) {
+          return injectHomeLink(await env.ASSETS.fetch(assetRequest));
+        }
+        return env.ASSETS.fetch(assetRequest);
+      };
+
+      const res = await respond();
+      if (useCache && res && (res.status === 200 || res.status === 301 || res.status === 404)) {
+        try {
+          const copy = res.clone();
+          const headers = new Headers(copy.headers);
+          if (!headers.has("cache-control")) headers.set("cache-control", "public, max-age=120");
+          headers.set("x-startboard-cache", "miss");
+          const stored = new Response(copy.body, { status: copy.status, headers });
+          ctx.waitUntil(caches.default.put(cacheRequest(url), stored).catch(() => {}));
+        } catch (e) { /* ignore cache write failures */ }
       }
-      if (path.startsWith("/alerts") || path.startsWith("/api/alerts/")) {
-        const r = await handleAlerts(request, env);
-        if (r) return r;
-      }
-      const assetRequest = url.protocol === "http:"
-        ? new Request("https:" + request.url.slice("http:".length), request)
-        : request;
-      if (path === "/" && request.method === "GET" && alertsEnabled(env)) {
-        return injectHomeLink(await env.ASSETS.fetch(assetRequest));
-      }
-      return env.ASSETS.fetch(assetRequest);
+      return res;
     } catch (e) {
       return new Response("Error", { status: 500 });
     }
@@ -758,6 +836,7 @@ export default {
     }
     if (env.ALERTS_ONLY === "1") return;
     const result = await processOne(env);
+    ctx.waitUntil(ensureHttpIndexes(env).catch((e) => console.log("ensureHttpIndexes " + String((e && e.message) || e).slice(0, 80).replace(/[^\w :.-]/g, ""))));
     ctx.waitUntil(Promise.resolve(result));
   },
 };
