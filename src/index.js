@@ -168,14 +168,18 @@ async function writeHttpIndexes(env, snap, companyList, allForSitemap) {
   }
 }
 
+const PAGE_RENDER_VERSION = "2026-12-05-seo-b";
+
 async function ensureHttpIndexes(env) {
   const snap = await kvJson(env, "snapshot", null);
   if (!snap || !snap.jobs || !snap.jobs.length) return { ok: false, reason: "no snapshot" };
   const meta = await kvJson(env, "siteMeta", null);
   const probe = await env.BOARD.get("page:/locations");
-  if (meta && meta.generatedAt === snap.generatedAt && probe) return { ok: true, skipped: "fresh" };
+  const ver = await env.BOARD.get("pageRenderVersion");
+  if (meta && meta.generatedAt === snap.generatedAt && probe && ver === PAGE_RENDER_VERSION) return { ok: true, skipped: "fresh" };
   const cat = await kvJson(env, "catalog", { companies: [], jobs: [] });
   await writeHttpIndexes(env, snap, cat.companies || [], cat.jobs || []);
+  await env.BOARD.put("pageRenderVersion", PAGE_RENDER_VERSION);
   return { ok: true, built: true, pages: true };
 }
 
@@ -814,6 +818,9 @@ export default {
       };
 
       const res = await respond();
+      if (path === "/sitemap.xml" || path === "/locations" || path === "/companies" || path.startsWith("/blog")) {
+        ctx.waitUntil(ensureHttpIndexes(env).catch((e) => console.log("ensureHttpIndexes " + String((e && e.message) || e).slice(0, 80).replace(/[^\w :.-]/g, ""))));
+      }
       if (useCache && res && (res.status === 200 || res.status === 301 || res.status === 404)) {
         try {
           const copy = res.clone();

@@ -1,5 +1,5 @@
 import { SITE, htmlEscape, slugify, companySlug, DEPT_SLUGS, allowsJobPostingSchema, careersUrl, formatEt, isSubstantialDesc, stripHtml } from "./board.js";
-import { METROS, jobsInMetro, jobsInMetroDept, COMBO_MIN_OPEN, openJobs } from "./filters.js";
+import { METROS, jobsInMetro, jobsInMetroDept, COMBO_MIN_OPEN, openJobs, isSeriesA } from "./filters.js";
 
 const CSS = `
 :root{--bg:#fff;--ink:#0b1220;--muted:#667085;--border:#e6e8ec;--accent:#1d4ed8;--soft:#eff4ff;--green:#067647;--greenbg:#ecfdf3;--warn:#b54708;--warnbg:#fffaeb}
@@ -181,12 +181,14 @@ export function renderCompaniesIndex(groups, generatedAtEt) {
     return `<a class="card" href="/companies/${encodeURIComponent(g.slug)}"><h3>${htmlEscape(g.company)}</h3><div class="meta">${open} open · ${closed} archived</div></a>`;
   }).join("");
   const thin = groups.length === 0;
+  const companyCount = groups.length;
+  const openCount = groups.reduce((n, g) => n + (g.open || 0), 0);
   return layout({
-    title: "Startup companies hiring in the USA — Startboard",
-    description: "USA startup employers hiring now, plus archived roles, from official hiring boards and attributed public feeds.",
+    title: `Startup Companies Hiring in the USA: ${companyCount} Employers, ${openCount} Open Jobs | Startboard`,
+    description: `${companyCount} USA startup employers with ${openCount} open roles, plus archived postings, from official hiring boards and attributed public feeds.`,
     path: "/companies",
     robots: thin ? "noindex,follow" : "index,follow",
-    body: `${crumbsHtml([{name:"Home",path:"/"},{name:"Companies",path:"/companies"}])}<h1>Startup companies hiring in the USA</h1><p class="lede">Open and archived USA roles. Snapshot ${htmlEscape(generatedAtEt || "")}.</p><div class="grid">${cards || "<p>No companies in the archive yet.</p>"}</div>`,
+    body: `${crumbsHtml([{name:"Home",path:"/"},{name:"Companies",path:"/companies"}])}<h1>Startup companies hiring in the USA</h1><p class="lede">${companyCount} startup compan${companyCount===1?"y":"ies"} with ${openCount} open official role${openCount===1?"":"s"}, plus archived listings, in this snapshot. See also <a href="/blog/startups-that-recently-raised-series-a-funding">startups that recently raised Series A funding</a>. Snapshot ${htmlEscape(generatedAtEt || "")}.</p><div class="grid">${cards || "<p>No companies in the archive yet.</p>"}</div>`,
   });
 }
 
@@ -198,6 +200,7 @@ export function renderCompanyPage(company, jobs, generatedAtEt) {
   const body = `${crumbsHtml([{name:"Home",path:"/"},{name:"Companies",path:"/companies"},{name:String(company),path:`/companies/${companySlug(company)}`}])}
     <h1>${htmlEscape(company)} startup jobs (USA)</h1>
     <p class="lede">${open.length} open USA role${open.length===1?"":"s"} · ${closed.length} archived. <a href="${htmlEscape(careers)}">Company careers / source</a>. Snapshot ${htmlEscape(generatedAtEt || "")}.</p>
+    ${jobs.some((j) => isSeriesA(j.stage)) ? `<p class="meta">A source in this snapshot labels this company Series A. See <a href="/blog/startups-that-recently-raised-series-a-funding">startups that recently raised Series A funding</a>.</p>` : ""}
     <h2>Open roles</h2>${open.length ? open.map(jobCard).join("") : "<p>No open roles in the current snapshot.</p>"}
     <h2>Archived / closed roles</h2>${closed.length ? closed.map(jobCard).join("") : "<p>No archived roles yet for this company.</p>"}`;
   return layout({
@@ -354,6 +357,7 @@ export function renderJobPage(job, allForCompany, related) {
     <h1>${htmlEscape(job.title)}</h1>
     <p class="meta">Posted / first seen ${htmlEscape(posted || first) || "—"}${last ? ` · Last seen ${htmlEscape(last)}` : ""} · <a href="${htmlEscape(careers)}">Company careers page</a></p>
     ${closedLine}
+    ${isSeriesA(job.stage) ? `<p class="meta">This posting's source states a Series A stage. See <a href="/blog/startups-that-recently-raised-series-a-funding">startups that recently raised Series A funding</a>.</p>` : ""}
     ${similarBlock}
     ${landingLine}
     <p class="disclaimer">Facts on this page come from the named official source. We do not invent salary, location, or job requirements.</p>`;

@@ -7,13 +7,16 @@ export function renderLocationsHub(jobs, generatedAtEt) {
   const rows = countByMetro(jobs);
   const cards = rows.map((m) => `<a class="card" href="/locations/${m.slug}"><h3>${htmlEscape(m.name)}</h3><div class="meta">${m.count} open role${m.count===1?"":"s"} · ${m.companies} compan${m.companies===1?"y":"ies"}</div></a>`).join("");
   const trail = [{name:"Home",path:"/"},{name:"Locations",path:"/locations"}];
+  const open = openJobs(jobs);
+  const totalOpen = open.length;
+  const cityCount = rows.length;
   return layout({
-    title: "Startup jobs by US city and remote — Startboard",
-    description: "Official USA startup jobs grouped by metro area and remote-US work, using location text from the original postings.",
+    title: `Startup Jobs by US City and Remote: ${totalOpen} Open Roles | Startboard`,
+    description: `${totalOpen} official USA startup jobs grouped by ${cityCount} metro areas and remote-US work, using location text from the original postings.`,
     path: "/locations",
     jsonLd: breadcrumbLd(trail),
     body: `${crumbsHtml(trail)}<h1>Startup jobs by US city and remote</h1>
-      <p class="lede">Each page lists official openings whose location or workplace text matches that metro (or remote). A posting can appear in more than one place if it names several sites. ${asOf(generatedAtEt)}</p>
+      <p class="lede">This directory lists ${totalOpen} open official USA startup job${totalOpen===1?"":"s"} across ${cityCount} location page${cityCount===1?"":"s"} (US cities and remote-US work). Each page lists official openings whose location or workplace text matches that metro (or remote). A posting can appear in more than one place if it names several sites. ${asOf(generatedAtEt)}</p>
       <div class="grid">${cards}</div>
       <p class="meta">Also see <a href="/blog/best-cities-for-startup-jobs-in-america">city counts and methodology</a> and <a href="/locations/remote">remote US jobs</a>.</p>`,
   });

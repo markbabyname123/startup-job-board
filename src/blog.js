@@ -30,7 +30,7 @@ export function renderBlogIndex(generatedAtEt) {
 function article({ slug, title, description, generatedAtEt, intro, body }) {
   const meta = BLOG_POSTS.find((p) => p.slug === slug);
   return layout({
-    title: `${title} — Startboard`,
+    title: `${title} | Startboard`,
     description,
     path: `/blog/${slug}`,
     body: `<p class="meta"><a href="/blog">Blog</a> · ${htmlEscape((meta && meta.date) || "")} · ${asOf(generatedAtEt)}</p>
@@ -219,11 +219,11 @@ function seriesA(open, generatedAtEt) {
   return article({
     slug: "startups-that-recently-raised-series-a-funding",
     title: "Startups That Recently Raised Series A Funding",
-    description: "Hiring US startups whose sources state a Series A stage, with an as-of date. No invented raise amounts or close dates.",
+    description: "Startups that recently raised Series A funding and are hiring in the US, listed only when a source already in our data states a Series A stage. No invented raise amounts or close dates.",
     generatedAtEt,
-    intro: `We can only say that a source already in our data labeled the company “Series A.” We do not have a reliable close date or amount for these companies, so we do not call a round “this week” or “this month,” and we do not attach a dollar figure.`,
+    intro: `This page lists startups that recently raised Series A funding, limited to US companies that are hiring in the current Startboard snapshot and whose source already states a Series A stage. We do not have a reliable close date or amount for these companies, so we do not call a round “this week” or “this month,” and we do not attach a dollar figure.`,
     body: `<p>${companies.length} hiring compan${companies.length===1?"y has":"ies have"} a Series A label in the current snapshot. The usual source is a stage note on a hiring post (for example Hacker News). ${asOf(generatedAtEt)}</p>
-      <div class="grid">${companies.slice(0, 60).map(companyCard).join("") || "<p>No Series A labels are present in this snapshot.</p>"}</div>
+      <div class="grid">${companies.slice(0, 60).map(companyCard).join("") || "<p>No Series A labels are present in this snapshot. When a hiring source states Series A, those companies will appear here.</p>"}</div>
       <p>For early-stage hiring more broadly (pre-seed, seed, Series A, YC), see <a href="/funding/newly-funded-hiring">newly funded companies hiring</a>. For why we do not publish a “raised this month” list, see <a href="/funding/raised-this-month">that explanation</a>.</p>`,
   });
 }
