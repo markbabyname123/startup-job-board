@@ -69,7 +69,14 @@ export function jobPostingLd(job, { nowMs = Date.now(), descHtml = "", company =
   const remote = job.workplace === "Remote" || /\bremote\b/i.test(loc);
   const addrs = usAddresses(loc);
   if (NON_US.test(loc) && !addrs.length && !(remote && /\b(us|usa|united states|u\.s\.)\b/i.test(loc))) return { ld: null, reason: "non-us" };
-  if (!remote && !addrs.length) return { ld: null, reason: "no-us-address" };
+  if (!remote && !addrs.length) {
+    // "United States" / "Dallas, United States": country-level (plus city when named) is still a valid PostalAddress.
+    if (!/\b(united states|usa|u\.s\.a?\.?)\b/i.test(loc) || NON_US.test(loc)) return { ld: null, reason: "no-us-address" };
+    const city = loc.split(/[;|]/)[0].split(",")[0].trim();
+    const a = { "@type": "PostalAddress", addressCountry: "US" };
+    if (city && !/\b(united states|usa|u\.s\.a?\.?|remote|hybrid)\b/i.test(city) && city.length <= 60) a.addressLocality = city;
+    addrs.push(a);
+  }
   const seen = Date.parse(job.lastSeen || "") || nowMs;
   const validThrough = new Date(Math.max(seen, nowMs) + VALID_FOR_DAYS * 86400000).toISOString();
   const ld = {
