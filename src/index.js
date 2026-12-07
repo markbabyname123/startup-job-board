@@ -11,7 +11,7 @@ import {
 } from "./board.js";
 import {
   renderCompaniesIndex, renderCompanyPage, renderRolesIndex, renderRolePage,
-  renderJobPage, renderSourcesPage, buildSitemap,
+  renderJobPage, renderSourcesPage, buildSitemap, buildSitemaps, renderArchivedJobPage,
 } from "./pages.js";
 import {
   renderGuidesIndex, renderEntryLevelPage, renderInternshipsPage, renderEquityGuide,
@@ -22,12 +22,14 @@ import {
 import { renderBlogIndex, renderBlogPost } from "./blog.js";
 import { renderLocationsHub, renderLocationPage, renderLocationRolePage } from "./locations.js";
 import { similarJobs, METROS, BLOG_POSTS, openLandingJobs } from "./filters.js";
-import { hubCandidates, planUnlock, applyRobots, renderStatePage, renderLegalPage, stateCounts, legalJobs } from "./hubs.js";
+import { hubCandidates, planUnlock, applyRobots, renderStatePage, renderLegalPage, stateCounts, legalJobs, longtailCandidates, renderLongtailPage, longtailLinks, LEVELS } from "./hubs.js";
+import { metroMatches } from "./filters.js";
 import { isInternshipJob, isEntryLevelJob, isRemoteJob, openJobs } from "./filters.js";
 import { handleAlerts, runAlerts, buildAlertFeed, injectHomeLink, enabled as alertsEnabled, ALERT_CRON } from "./alerts.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120" };
 const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=120" };
+const PAGE_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=1800" };
 const XML_HEADERS = { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=300" };
 
 async function fetchText(url, opts = {}) {
@@ -101,6 +103,10 @@ async function kvJsonCached(env, key, fallback) {
   const hit = memCache.get(key);
   if (hit && hit.exp > Date.now()) return hit.val;
   const val = await kvJson(env, key, fallback);
+  if (memCache.size > 40) {
+    for (const k of memCache.keys()) { if (k.startsWith("jobd:")) memCache.delete(k); }
+    if (memCache.size > 40) memCache.clear();
+  }
   memCache.set(key, { exp: Date.now() + MEM_TTL_MS, val });
   return val;
 }
@@ -111,23 +117,102 @@ const INDEXNOW_KEY = "ce12c6853c97cca585607d7800fa3f53";
 async function pingIndexNow(urls) {
   if (!urls || !urls.length) return;
   const host = new URL(SITE).host;
-  await fetch("https://api.indexnow.org/indexnow", {
-    method: "POST",
-    headers: { "content-type": "application/json; charset=utf-8" },
-    body: JSON.stringify({ host, key: INDEXNOW_KEY, keyLocation: SITE + "/" + INDEXNOW_KEY + ".txt", urlList: urls.slice(0, 1000) }),
-    signal: AbortSignal.timeout(8000),
-  });
+  const body = JSON.stringify({ host, key: INDEXNOW_KEY, keyLocation: SITE + "/" + INDEXNOW_KEY + ".txt", urlList: urls.slice(0, 10000) });
+  const out = [];
+  for (const ep of ["https://api.indexnow.org/indexnow", "https://www.bing.com/indexnow"]) {
+    try {
+      const r = await fetch(ep, { method: "POST", headers: { "content-type": "application/json; charset=utf-8", "user-agent": "StartboardBot/1.0 (+https://startupjobsusa.com/sources)" }, body, signal: AbortSignal.timeout(10000) });
+      out.push(r.status);
+      if (r.status === 200 || r.status === 202) break;
+    } catch (e) { out.push("err"); }
+  }
+  return out.join(",");
 }
 
 /** Gradual unlock of new indexable hub URLs (see hubs.js). One KV write when it changes. */
 async function hubPlan(env, landing) {
   const prev = await kvJson(env, "hubUnlock", null);
-  const plan = planUnlock(prev, hubCandidates(landing), new Date());
+  const plan = planUnlock(prev, hubCandidates(landing).concat(longtailCandidates(landing)), new Date());
   if (!prev || plan.newly.length || prev.week !== plan.state.week) await kvPut(env, "hubUnlock", plan.state);
   if (plan.newly.length) {
     try { await pingIndexNow(plan.newly.map((p) => SITE + p)); } catch (e) { /* best effort */ }
   }
   return plan;
+}
+
+
+/** Sitemap index + child files, and IndexNow pings for job URLs first seen since the last ping. */
+async function writeSitemaps(env, lastmod, companies, catalogJobs, landing, plan) {
+  const sm = buildSitemaps(lastmod, companies, catalogJobs, landing, plan);
+  for (const [name, xml] of Object.entries(sm.files)) await env.BOARD.put("sitemapfile:" + name, xml);
+  await env.BOARD.put("sitemap", sm.index);
+  try {
+    const st = await kvJson(env, "indexnowJobs", null);
+    const since = (st && st.since) || new Date(Date.now() - 36 * 3600000).toISOString();
+    const fresh = [];
+    for (const j of catalogJobs || []) {
+      if (j.status === "open" && j.firstSeen && j.firstSeen > since) fresh.push(`${SITE}/jobs/${encodeURIComponent(j.companySlug)}/${encodeURIComponent(j.slug)}`);
+      else if (j.status === "closed" && j.closedAt && j.closedAt > since) fresh.push(`${SITE}/jobs/${encodeURIComponent(j.companySlug)}/${encodeURIComponent(j.slug)}`);
+    }
+    const urls = [SITE + "/", SITE + "/sitemap.xml", ...fresh].slice(0, 9000);
+    const status = await pingIndexNow(urls);
+    await kvPut(env, "indexnowJobs", { since: new Date().toISOString(), lastCount: urls.length, lastStatus: status, at: new Date().toISOString(), sitemapCounts: sm.counts });
+  } catch (e) { /* best effort */ }
+  return sm.counts;
+}
+
+/** Full job records (with descriptions and stated pay) for one company, cached per company. */
+const JOBD_V = 3;
+async function companyDetail(env, cslug, entry) {
+  const key = "jobd:" + cslug;
+  const lastmod = (entry && entry.lastmod) || "";
+  const cached = await kvJsonCached(env, key, null);
+  if (cached && cached.v === JOBD_V && cached.lastmod === lastmod) return cached.jobs || [];
+  if (!entry || !entry.pack || !String(entry.pack).startsWith("jobs:")) return (cached && cached.jobs) || [];
+  const pack = await kvJson(env, entry.pack, null);
+  if (!pack) return (cached && cached.jobs) || [];
+  const groups = {};
+  for (const rec of Object.values(pack.companies || {})) {
+    for (const j of rec.jobs || []) {
+      const cs = j.companySlug || companySlug(j.company || rec.name);
+      (groups[cs] = groups[cs] || []).push(j);
+    }
+  }
+  const index = await kvJsonCached(env, "companyIndex", {});
+  const writes = [];
+  for (const [cs, arr] of Object.entries(groups)) {
+    const e = (index || {})[cs];
+    if (cs !== cslug && (!e || e.pack !== entry.pack)) continue;
+    const val = { v: JOBD_V, lastmod: (e && e.lastmod) || "", jobs: arr };
+    if (cs === cslug) memCache.set("jobd:" + cs, { exp: Date.now() + MEM_TTL_MS, val });
+    writes.push(["jobd:" + cs, val]);
+  }
+  for (let i = 0; i < writes.length; i += 25) {
+    await Promise.all(writes.slice(i, i + 25).map(([k, v]) => env.BOARD.put(k, JSON.stringify(v)).catch(() => {})));
+  }
+  return groups[cslug] || [];
+}
+
+/** Precomputed "similar open jobs" pool: dept|metro -> newest open job refs. */
+function buildSimPool(jobs, metroMembers) {
+  const ref = (j) => ({ t: j.title, c: j.company, cs: j.companySlug, s: j.slug, l: String(j.location || "").slice(0, 60), p: String(j.publishedAt || j.firstSeen || "").slice(0, 10) });
+  const newest = (arr) => arr.slice().sort((a, b) => String(b.publishedAt || b.firstSeen || "").localeCompare(String(a.publishedAt || a.firstSeen || "")));
+  const pool = {};
+  const byDept = {};
+  for (const j of jobs) (byDept[j.dept || "Operations"] = byDept[j.dept || "Operations"] || []).push(j);
+  for (const [d, arr] of Object.entries(byDept)) {
+    const seen = new Set();
+    pool[d + "|"] = newest(arr).filter((j) => !seen.has(j.companySlug) && seen.add(j.companySlug)).slice(0, 12).map(ref);
+  }
+  for (const [ms, members] of metroMembers) {
+    const bd = {};
+    for (const j of members) (bd[j.dept || "Operations"] = bd[j.dept || "Operations"] || []).push(j);
+    for (const [d, arr] of Object.entries(bd)) {
+      const seen = new Set();
+      pool[d + "|" + ms] = newest(arr).filter((j) => !seen.has(j.companySlug) && seen.add(j.companySlug)).slice(0, 10).map(ref);
+    }
+  }
+  return pool;
 }
 
 function jobShardKey(cslug) {
@@ -274,12 +359,37 @@ async function writeHttpIndexes(env, snap, companyList, allForSitemap, opts = {}
     const p = "/locations/" + st.slug;
     pages[p] = R(p, renderStatePage(st.slug, jobs, et));
   }
+  // Similar-jobs pool for job pages, and long-tail role x city x level hubs.
+  const metroMembers = new Map();
+  for (const m of METROS || []) metroMembers.set(m.slug, jobs.filter((j) => metroMatches(m, j)));
+  try { await kvPut(env, "simpool", buildSimPool(jobs, metroMembers)); } catch (e) { /* optional */ }
+  const lt = longtailCandidates(jobs, metroMembers).filter((c) => c.n >= 3);
+  for (const c of lt) {
+    const html = R(c.path, renderLongtailPage(c.path, jobs, et));
+    if (html) await env.BOARD.put("page:" + c.path, html, { expirationTtl: 4 * 86400 });
+  }
+  // Parent hubs link to their indexable long-tail children.
+  if (plan) {
+    for (const [path, html] of Object.entries(pages)) {
+      if (!html || !(path.startsWith("/roles/") || path.startsWith("/locations/"))) continue;
+      const label = (L) => {
+        const parts = path.split("/");
+        const m = (METROS || []).find((x) => x.slug === parts[2]);
+        const dept = Object.keys(DEPT_SLUGS).find((k) => DEPT_SLUGS[k] === (path.startsWith("/roles/") ? parts[2] : parts[3]));
+        const role = dept ? dept.toLowerCase() : "startup";
+        if (m && m.slug === "remote") return `Remote ${L.lower} ${role} jobs`;
+        return `${L.name} ${role} jobs${m ? " in " + m.name : ""}`;
+      };
+      const links = longtailLinks(path, plan, label);
+      if (links) pages[path] = html.replace("</main>", links + "</main>");
+    }
+  }
   for (const [path, html] of Object.entries(pages)) {
     if (html) await kvPut(env, "page:" + path, html);
   }
 }
 
-const PAGE_RENDER_VERSION = "2026-12-07-totals";
+const PAGE_RENDER_VERSION = "2026-12-07-jobpages-a";
 const RAW_TTL_S = 8 * 3600;
 const PARSE_ACC_CAP = 220;
 const PARSE_MAX_TICKS = 60;
@@ -306,8 +416,7 @@ async function ensureHttpIndexes(env) {
   const lastmod = (snap.generatedAt || "").slice(0, 10);
   const landing = openLandingJobs(cat.jobs || [], snap.jobs || []);
   const plan = await hubPlan(env, landing);
-  const sm = buildSitemap(lastmod, cat.companies || [], landing, plan);
-  await env.BOARD.put("sitemap", sm);
+  await writeSitemaps(env, lastmod, cat.companies || [], cat.jobs || [], landing, plan);
   await writeHttpIndexes(env, snap, cat.companies || [], cat.jobs || [], { pagesOnly: true, plan });
   await env.BOARD.put("pageRenderVersion", PAGE_RENDER_VERSION);
   await kvPut(env, "siteMeta", siteMetaPayload(snap, catalogStats(cat.jobs || [])));
@@ -778,6 +887,9 @@ async function rebuildSnapshot(env, note) {
           slug: j.slug, lastSeen: j.lastSeen, status: j.status, company: j.company || cname,
           dept: j.dept, title: j.title, location: j.location || "", source: j.source || "",
           workplace: j.workplace || "", pack: key, bucket: cname,
+          id: j.id, publishedAt: j.publishedAt || "", firstSeen: j.firstSeen || "", closedAt: j.closedAt || null,
+          level: j.level || "", type: j.type || "", sourceKind: j.sourceKind || "",
+          ...(j.salMin || j.salMax ? { salMin: j.salMin || null, salMax: j.salMax || null, salText: j.salText || "" } : {}),
         });
       }
     }
@@ -830,8 +942,7 @@ async function rebuildSnapshot(env, note) {
   const landing = openLandingJobs(allForSitemap, snap.jobs || []);
   let plan = null;
   try { plan = await hubPlan(env, landing); } catch (e) { plan = null; }
-  const sm = buildSitemap(lastmod, companyList, landing, plan);
-  await env.BOARD.put("sitemap", sm);
+  await writeSitemaps(env, lastmod, companyList, allForSitemap, landing, plan);
   try {
     await writeHttpIndexes(env, snap, companyList, allForSitemap, { plan });
   } catch (e) {
@@ -913,6 +1024,12 @@ async function handlePages(request, env) {
     const raw = await env.BOARD.get("salaryIndex");
     return new Response(raw || "{\"byUrl\":{},\"byKey\":{}}", { headers: JSON_HEADERS });
   }
+  const smf = path.match(/^\/(sitemap-[a-z0-9-]+\.xml)$/);
+  if (smf) {
+    const xml = await env.BOARD.get("sitemapfile:" + smf[1]);
+    if (!xml) return new Response("Not found", { status: 404 });
+    return new Response(xml, { headers: XML_HEADERS });
+  }
   if (path === "/sitemap.xml") {
     const sm = await env.BOARD.get("sitemap") || `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE}/</loc></url></urlset>`;
     return new Response(sm, { headers: XML_HEADERS });
@@ -931,9 +1048,11 @@ async function handlePages(request, env) {
     const slug = decodeURIComponent(co[1]);
     const index = await kvJsonCached(env, "companyIndex", {});
     const entry = (index || {})[slug];
-    const jobs = await jobsFromShard(env, slug);
-    if (!entry) return new Response(renderCompanyPage(slug, jobs || [], generatedAtEt), { status: 404, headers: HTML_HEADERS });
-    return new Response(renderCompanyPage(entry.company, jobs || [], generatedAtEt), { headers: HTML_HEADERS });
+    if (!entry) return new Response(layout404(), { status: 404, headers: HTML_HEADERS });
+    let jobs = await companyDetail(env, slug, entry);
+    if (!jobs || !jobs.length) jobs = await jobsFromShard(env, slug);
+    jobs = (jobs || []).filter((j) => (j.companySlug || companySlug(j.company)) === slug);
+    return new Response(renderCompanyPage(entry.company, jobs, generatedAtEt, { slug }), { headers: PAGE_HEADERS });
   }
   if (path === "/roles") {
     const counts = await kvJsonCached(env, "rolesIndex", {});
@@ -951,12 +1070,26 @@ async function handlePages(request, env) {
   if (jobp) {
     const cslug = decodeURIComponent(jobp[1]);
     const jslug = decodeURIComponent(jobp[2]);
-    const jobs = await jobsFromShard(env, cslug);
-    const job = (jobs || []).find((j) => j.slug === jslug && ((j.companySlug || companySlug(j.company)) === cslug));
-    if (!job) return new Response(layout404(), { status: 404, headers: HTML_HEADERS });
+    const index = await kvJsonCached(env, "companyIndex", {});
+    const entry = (index || {})[cslug];
+    let jobs = entry ? await companyDetail(env, cslug, entry) : [];
+    let job = (jobs || []).find((j) => j.slug === jslug && ((j.companySlug || companySlug(j.company)) === cslug));
+    if (!job) {
+      const shard = await jobsFromShard(env, cslug);
+      const hit = (shard || []).find((j) => j.slug === jslug);
+      if (hit) { job = hit; if (!jobs || !jobs.length) jobs = shard; }
+    }
+    const simPool = await kvJsonCached(env, "simpool", null);
     const sameCo = (jobs || []).filter((j) => (j.companySlug || companySlug(j.company)) === cslug);
-    const related = similarJobs(job, sameCo, 6);
-    return new Response(renderJobPage(job, sameCo, related), { headers: HTML_HEADERS });
+    if (!job) {
+      // HARD RULE: job URLs never 404. Unknown/aged-out job slugs get a live
+      // "no longer accepting applications" page (noindex) with open alternatives.
+      if (!/-[0-9a-z]{6,}$/i.test(jslug) && !entry) return new Response(layout404(), { status: 404, headers: HTML_HEADERS });
+      return new Response(renderArchivedJobPage(cslug, jslug, entry && entry.company, sameCo, simPool), { headers: PAGE_HEADERS });
+    }
+    if (job.status === "open" && entry && !job.lastSeen) job.lastSeen = entry.lastmod;
+    const related = similarJobs(job, sameCo, 4);
+    return new Response(renderJobPage(job, sameCo, related, { simPool, companyName: entry && entry.company }), { headers: PAGE_HEADERS });
   }
 
   // Guides, industries, funding, blog, and location listings are pre-rendered into page:* keys.
@@ -1022,7 +1155,7 @@ export default {
       }
 
       const respond = async () => {
-        if (path === "/stats.json" || path === "/snapshot.json" || path === "/jobs.json" || path === "/salaries.json" || path === "/sitemap.xml" || path.startsWith("/companies") || path.startsWith("/roles") || path.startsWith("/jobs/") || path === "/sources" || path.startsWith("/guides") || path.startsWith("/industries") || path.startsWith("/funding") || path.startsWith("/blog") || path.startsWith("/locations")) {
+        if (path === "/stats.json" || path === "/snapshot.json" || path === "/jobs.json" || path === "/salaries.json" || path === "/sitemap.xml" || path.startsWith("/sitemap-") || path.startsWith("/companies") || path.startsWith("/roles") || path.startsWith("/jobs/") || path === "/sources" || path.startsWith("/guides") || path.startsWith("/industries") || path.startsWith("/funding") || path.startsWith("/blog") || path.startsWith("/locations")) {
           const page = await handlePages(request, env);
           if (page) {
             if ((path === "/snapshot.json" || path === "/jobs.json") && page.status === 503) {

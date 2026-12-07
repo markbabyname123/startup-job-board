@@ -162,6 +162,8 @@ const METRO_NOTES = {
 
 function pct(n, d) { return d ? Math.round((100 * n) / d) : 0; }
 function money(n) { return "$" + Math.round(n / 1000) + "k"; }
+/** Annual USD from a stored salary figure (feeds store thousands, e.g. 150 = $150k). */
+export function annualUsd(v) { const n = Number(v || 0); return n > 0 && n < 2000 ? n * 1000 : n; }
 
 /** Short, data-driven facts so each hub reads differently and stays current. */
 export function hubFacts(matches, { showDepts = false, showCities = false } = {}) {
@@ -173,15 +175,15 @@ export function hubFacts(matches, { showDepts = false, showCities = false } = {}
   const hybrid = open.filter((j) => j.workplace === "Hybrid").length;
   const entry = open.filter(isEntryLevelJob).length;
   const intern = open.filter(isInternshipJob).length;
-  const paid = open.filter((j) => hasStatedSalary(j) && Number(j.salMin || j.salMax) > 20000);
+  const paid = open.filter((j) => (j.salMin || j.salMax) && annualUsd(j.salMin || j.salMax) > 20000);
   const items = [];
   items.push(`<li><strong>${open.length}</strong> open role${open.length === 1 ? "" : "s"} at <strong>${cos.length}</strong> compan${cos.length === 1 ? "y" : "ies"}. Most openings: ${top.join(", ")}.</li>`);
   items.push(`<li>Work setup: ${pct(remote, open.length)}% remote${hybrid ? `, ${pct(hybrid, open.length)}% hybrid` : ""}, the rest on-site or not stated.</li>`);
   if (entry || intern) items.push(`<li>Early-career: ${entry} entry-level or junior role${entry === 1 ? "" : "s"}${intern ? ` (${intern} internship${intern === 1 ? "" : "s"})` : ""}.</li>`);
   if (paid.length >= 3) {
-    const mids = paid.map((j) => (Number(j.salMin || j.salMax) + Number(j.salMax || j.salMin)) / 2).sort((a, b) => a - b);
-    const med = mids[Math.floor(mids.length / 2)];
-    items.push(`<li>Stated pay: ${paid.length} posting${paid.length === 1 ? "" : "s"} list a range; the median midpoint is about ${money(med)} a year (as stated by employers).</li>`);
+    const mids = paid.map((j) => (annualUsd(j.salMin || j.salMax) + annualUsd(j.salMax || j.salMin)) / 2).sort((a, b) => a - b);
+    const q = (p) => mids[Math.min(mids.length - 1, Math.floor(p * mids.length))];
+    items.push(`<li>Salary range: ${paid.length} posting${paid.length === 1 ? "" : "s"} state pay. Typical range ${money(q(0.25))}–${money(q(0.75))} a year (middle half of stated midpoints), median about ${money(q(0.5))}, top quarter from ${money(q(0.75))}. Figures are as stated by employers.</li>`);
   }
   if (showDepts) {
     const by = {};
@@ -374,4 +376,116 @@ export function applyRobots(html, path, plan) {
   if (!html || !plan || !plan.governed.has(path)) return html;
   const want = plan.indexable.has(path) ? "index,follow" : "noindex,follow";
   return html.replace(/<meta name="robots" content="[^"]*" \/>/, `<meta name="robots" content="${want}" />`);
+}
+
+// ---------------------------------------------------------------------------
+// Long-tail hubs: role x city x level (e.g. remote entry-level sales jobs).
+// Same rules as every other hub: indexable only at HUB_MIN_OPEN+ open roles,
+// and new URLs unlock gradually through planUnlock().
+// ---------------------------------------------------------------------------
+const SENIOR_RE = /\b(senior|sr\.?|staff|principal|lead|head of|director|vp|vice president)\b/i;
+export const LEVELS = {
+  "entry-level": { name: "Entry-level", lower: "entry-level", test: (j) => isEntryLevelJob(j) || isInternshipJob(j),
+    note: "Entry-level here means internships, new-grad, junior, associate, and coordinator titles, or roles the employer tags as junior. Many early-stage teams train on the job, so read each posting's requirements rather than the title alone." },
+  "senior": { name: "Senior", lower: "senior", test: (j) => /^(Senior|Staff|Director\+?|Principal|Lead)/i.test(String(j.level || "")) || SENIOR_RE.test(String(j.title || "")),
+    note: "Senior here means senior, staff, principal, lead, head-of, and director titles. Startups often give senior hires wide scope and meaningful equity, so compare the stated pay range and the company's stage." },
+};
+
+function deptName(slug) { return Object.keys(DEPT_SLUGS).find((k) => DEPT_SLUGS[k] === slug) || ""; }
+
+/** Long-tail hub candidates (all governed by the unlock plan). */
+export function longtailCandidates(jobs, metroMembers) {
+  const open = openJobs(jobs);
+  const out = [];
+  const lv = Object.entries(LEVELS);
+  const levelOf = new Map();
+  for (const j of open) levelOf.set(j, lv.filter(([, L]) => L.test(j)).map(([k]) => k));
+  for (const [dept, ds] of Object.entries(DEPT_SLUGS)) {
+    for (const [lk] of lv) {
+      const n = open.filter((j) => (j.dept || "Operations") === dept && levelOf.get(j).includes(lk)).length;
+      out.push({ path: `/roles/${ds}/${lk}`, n, min: HUB_MIN_OPEN, kind: "longtail" });
+    }
+  }
+  for (const m of METROS) {
+    const inM = metroMembers ? (metroMembers.get(m.slug) || []) : open.filter((j) => metroMatches(m, j));
+    for (const [lk] of lv) {
+      const lj = inM.filter((j) => (levelOf.get(j) || []).includes(lk));
+      out.push({ path: `/locations/${m.slug}/${lk}`, n: lj.length, min: HUB_MIN_OPEN, kind: "longtail" });
+      const by = {};
+      for (const j of lj) { const d = j.dept || "Operations"; by[d] = (by[d] || 0) + 1; }
+      for (const [dept, ds] of Object.entries(DEPT_SLUGS)) out.push({ path: `/locations/${m.slug}/${ds}/${lk}`, n: by[dept] || 0, min: HUB_MIN_OPEN, kind: "longtail" });
+    }
+  }
+  return out;
+}
+
+/** Render one long-tail hub. path forms: /roles/<d>/<lvl>, /locations/<m>/<lvl>, /locations/<m>/<d>/<lvl>. */
+export function renderLongtailPage(path, jobs, generatedAtEt) {
+  let metro = null, ds = "", lk = "";
+  let mm = path.match(/^\/roles\/([^/]+)\/([^/]+)$/);
+  if (mm) { ds = mm[1]; lk = mm[2]; }
+  else if ((mm = path.match(/^\/locations\/([^/]+)\/([^/]+)\/([^/]+)$/))) { metro = METROS.find((x) => x.slug === mm[1]); ds = mm[2]; lk = mm[3]; }
+  else if ((mm = path.match(/^\/locations\/([^/]+)\/([^/]+)$/))) { metro = METROS.find((x) => x.slug === mm[1]); lk = mm[2]; }
+  const L = LEVELS[lk];
+  const dept = ds ? deptName(ds) : "";
+  if (!L || (ds && !dept) || (path.startsWith("/locations/") && !metro)) return null;
+  let pool = openJobs(jobs);
+  if (metro) pool = pool.filter((j) => metroMatches(metro, j));
+  if (dept) pool = pool.filter((j) => (j.dept || "Operations") === dept);
+  const matches = pool.filter(L.test).sort((a, b) => String(b.publishedAt || b.lastSeen || "").localeCompare(String(a.publishedAt || a.lastSeen || "")));
+  const companies = groupCompanies(matches);
+  const isRemote = metro && metro.slug === "remote";
+  const role = dept ? dept.toLowerCase() : "startup";
+  const place = metro ? (isRemote ? "remote (USA)" : `in ${metro.name}`) : "in the USA";
+  const h1 = isRemote
+    ? `Remote ${L.lower} ${role} jobs (USA)`
+    : `${L.name} ${role} jobs ${metro ? "in " + metro.name : "at US startups"}`;
+  const trail = [{ name: "Home", path: "/" }];
+  if (metro) {
+    trail.push({ name: "Locations", path: "/locations" }, { name: isRemote ? "Remote (US)" : metro.name, path: `/locations/${metro.slug}` });
+    if (dept) trail.push({ name: dept, path: `/locations/${metro.slug}/${ds}` });
+  } else {
+    trail.push({ name: "Roles", path: "/roles" }, { name: dept, path: `/roles/${ds}` });
+  }
+  trail.push({ name: L.name, path });
+  const other = Object.keys(LEVELS).filter((k) => k !== lk).map((k) => {
+    const p = path.replace(/\/[^/]+$/, "/" + k);
+    return `<a href="${p}">${htmlEscape(LEVELS[k].name)} ${htmlEscape(role)} jobs ${htmlEscape(place)}</a>`;
+  });
+  const up = metro ? (dept ? `/locations/${metro.slug}/${ds}` : `/locations/${metro.slug}`) : `/roles/${ds}`;
+  const siblings = dept
+    ? (metro ? [`<a href="/roles/${ds}/${lk}">${htmlEscape(L.name)} ${htmlEscape(role)} jobs, all US</a>`, `<a href="/locations/${metro.slug}/${lk}">All ${htmlEscape(L.lower)} jobs ${htmlEscape(place)}</a>`] : [])
+    : Object.entries(DEPT_SLUGS).map(([d, s]) => `<a href="/locations/${metro.slug}/${s}/${lk}">${htmlEscape(d)}</a>`);
+  const n = matches.length;
+  const body = `${crumbsHtml(trail)}
+    <h1>${htmlEscape(h1)}</h1>
+    <p class="lede">${n} open ${htmlEscape(L.lower)} ${htmlEscape(role)} role${n === 1 ? "" : "s"} ${htmlEscape(place)} at ${companies.length} startup${companies.length === 1 ? "" : "s"}, from official company hiring boards. ${asOf(generatedAtEt)}</p>
+    ${alertCta({ label: `${L.lower} ${dept ? dept.toLowerCase() + " " : ""}`.trim(), dept: dept || "", loc: metro && !isRemote ? metro.name : "", remote: isRemote, kw: lk === "entry-level" ? "junior, entry, associate, intern, new grad" : "senior, staff, lead" })}
+    <p>${htmlEscape(L.note)}</p>
+    ${hubFacts(matches, { showDepts: !dept, showCities: !metro || isRemote ? false : true })}
+    <p class="meta">More: <a href="${up}">all ${htmlEscape(role)} jobs ${htmlEscape(place)}</a> · ${other.join(" · ")}${siblings.length ? " · " + siblings.join(" · ") : ""}</p>
+    <h2>Companies hiring</h2>
+    <div class="grid">${companies.slice(0, 24).map(companyCard).join("") || "<p>None in this snapshot.</p>"}</div>
+    <h2>Open ${htmlEscape(L.lower)} roles</h2>
+    ${n ? matches.slice(0, 100).map(jobCard).join("") + (n > 100 ? `<p class="meta">Showing the newest 100 of ${n}.</p>` : "") : `<div class="notice">No open roles match right now. Browse <a href="${up}">all ${htmlEscape(role)} jobs ${htmlEscape(place)}</a>.</div>`}
+    <p class="meta">How we match: level comes from the official job title or the employer's level tag; location from the posting. Apply links go to the employer's official posting.</p>`;
+  const titleRole = dept ? dept : "Startup";
+  const title = isRemote
+    ? `Remote ${L.name} ${titleRole} Jobs (USA): ${n} Open Roles | Startboard`
+    : `${L.name} ${titleRole} Jobs ${metro ? "in " + metro.name : "at US Startups"}: ${n} Open Roles | Startboard`;
+  return layout({
+    title,
+    description: `${n} open ${L.lower} ${role} jobs ${place} at ${companies.length} startups. Official postings, stated salary ranges, updated daily. Free email alerts.`,
+    path,
+    robots: n < HUB_MIN_OPEN ? "noindex,follow" : "index,follow",
+    jsonLd: breadcrumbLd(trail),
+    body,
+  });
+}
+
+/** Links from a parent hub to its long-tail children that are indexable. */
+export function longtailLinks(prefix, plan, labelFn) {
+  if (!plan) return "";
+  const kids = [...plan.indexable].filter((p) => p.startsWith(prefix + "/") && p.slice(prefix.length + 1).split("/").length === 1 && LEVELS[p.split("/").pop()]);
+  return kids.length ? `<p class="meta">By level: ${kids.map((p) => `<a href="${p}">${htmlEscape(labelFn(LEVELS[p.split("/").pop()]))}</a>`).join(" · ")}</p>` : "";
 }

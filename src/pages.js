@@ -1,5 +1,6 @@
 import { SITE, htmlEscape, slugify, companySlug, DEPT_SLUGS, allowsJobPostingSchema, careersUrl, formatEt, isSubstantialDesc, stripHtml } from "./board.js";
 import { alertCta, hubFacts, sectorNote, legalJobs, HUB_MIN_OPEN } from "./hubs.js";
+import { jobPostingLd, cleanCompany, postedIso, humanizeSlug } from "./jobld.js";
 import { METROS, jobsInMetro, jobsInMetroDept, COMBO_MIN_OPEN, openJobs, isSeriesA, isEntryLevelJob, isInternshipJob, hasAiSignal, isEngineeringRole, hasFintechSignal, isRemoteJob, isPmRole } from "./filters.js";
 
 const CSS = `
@@ -24,7 +25,7 @@ footer{border-top:1px solid var(--border);margin-top:40px;padding:20px 0 32px;co
 .grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
 .prose p{margin:0 0 14px}.prose h2{margin:28px 0 10px;font-size:20px}.prose h3{margin:20px 0 8px;font-size:16px}
 .prose ul,.prose ol{margin:0 0 14px;padding-left:22px}.prose li{margin:0 0 6px}
-.job-body{max-width:760px}.job-body p,.job-body li{font-size:15.5px}
+.job-body{max-width:760px}.apply-box{margin:14px 0 6px}.job-body p,.job-body li{font-size:15.5px}
 .meta-grid{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
 table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:14px}
 th,td{text-align:left;border-bottom:1px solid var(--border);padding:8px 6px;vertical-align:top}
@@ -46,7 +47,7 @@ export function layout({ title, description, path, robots, jsonLd, body, canonic
   const can = canonical || SITE + path;
   const robotsTag = robots ? `<meta name="robots" content="${htmlEscape(robots)}" />` : `<meta name="robots" content="index,follow" />`;
   const blocks = jsonLd == null ? [] : Array.isArray(jsonLd) ? jsonLd : [jsonLd];
-  const ld = blocks.map((obj) => `<script type="application/ld+json">${JSON.stringify(obj)}</script>`).join("\n");
+  const ld = blocks.map((obj) => `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, "\\u003c")}</script>`).join("\n");
   return `<!doctype html>
 <html lang="en-US">
 <head>
@@ -174,10 +175,11 @@ export function jobCard(j) {
   const src = j.source ? `<span class="pill">${htmlEscape(j.source)}</span>` : "";
   const when = j.status === "closed"
     ? `Last seen ${htmlEscape((j.lastSeen || "").slice(0, 10))}`
-    : (j.publishedAt ? `Posted ${htmlEscape(String(j.publishedAt).slice(0, 10))}` : "");
+    : ((j.publishedAt || j.firstSeen) ? `Posted ${htmlEscape(String(j.publishedAt || j.firstSeen).slice(0, 10))}` : "");
   const pay = j.salText ? `<span class="pill">${htmlEscape(j.salText)} (stated)</span>` : "";
   const co = j.companySlug ? `/companies/${encodeURIComponent(j.companySlug)}` : "";
-  const coLink = co ? `<a href="${co}">${htmlEscape(j.company)}</a>` : htmlEscape(j.company);
+  const coName = cleanCompany(j.company, j.companySlug);
+  const coLink = co ? `<a href="${co}">${htmlEscape(coName)}</a>` : htmlEscape(coName);
   return `<article class="card">
     <h3><a href="${jobHref(j)}">${htmlEscape(j.title)}</a></h3>
     <div class="meta">${coLink} · ${htmlEscape(j.location || "")} · ${htmlEscape(j.workplace || "")} ${st} ${src} ${pay}</div>
@@ -188,7 +190,7 @@ export function jobCard(j) {
 export function renderCompaniesIndex(groups, generatedAtEt) {
   const cards = groups.map((g) => {
     const open = g.open || 0, closed = g.closed || 0;
-    return `<a class="card" href="/companies/${encodeURIComponent(g.slug)}"><h3>${htmlEscape(g.company)}</h3><div class="meta">${open} open · ${closed} archived</div></a>`;
+    return `<a class="card" href="/companies/${encodeURIComponent(g.slug)}"><h3>${htmlEscape(cleanCompany(g.company, g.slug))} jobs</h3><div class="meta">${open} open · ${closed} archived</div></a>`;
   }).join("");
   const thin = groups.length === 0;
   const companyCount = groups.length;
@@ -202,22 +204,43 @@ export function renderCompaniesIndex(groups, generatedAtEt) {
   });
 }
 
-export function renderCompanyPage(company, jobs, generatedAtEt) {
-  const open = jobs.filter((j) => j.status === "open");
-  const closed = jobs.filter((j) => j.status !== "open");
-  const careers = careersUrl(company, jobs);
-  const thin = jobs.length === 0;
-  const body = `${crumbsHtml([{name:"Home",path:"/"},{name:"Companies",path:"/companies"},{name:String(company),path:`/companies/${companySlug(company)}`}])}
-    <h1>${htmlEscape(company)} startup jobs (USA)</h1>
-    <p class="lede">${open.length} open USA role${open.length===1?"":"s"} · ${closed.length} archived. <a href="${htmlEscape(careers)}">Company careers / source</a>. Snapshot ${htmlEscape(generatedAtEt || "")}.</p>
-    ${jobs.some((j) => isSeriesA(j.stage)) ? `<p class="meta">A source in this snapshot labels this company Series A. See <a href="/blog/startups-that-recently-raised-series-a-funding">startups that recently raised Series A funding</a>.</p>` : ""}
-    <h2>Open roles</h2>${open.length ? open.map(jobCard).join("") : "<p>No open roles in the current snapshot.</p>"}
-    <h2>Archived / closed roles</h2>${closed.length ? closed.map(jobCard).join("") : "<p>No archived roles yet for this company.</p>"}`;
+export function renderCompanyPage(companyRaw, jobs, generatedAtEt, opts = {}) {
+  const slug = opts.slug || companySlug(companyRaw);
+  const company = cleanCompany(companyRaw, slug);
+  const byNew = (a, b) => String(b.publishedAt || b.firstSeen || "").localeCompare(String(a.publishedAt || a.firstSeen || ""));
+  const open = jobs.filter((j) => j.status === "open").sort(byNew);
+  const closed = jobs.filter((j) => j.status !== "open").sort((a, b) => String(b.closedAt || b.lastSeen || "").localeCompare(String(a.closedAt || a.lastSeen || "")));
+  const careers = careersUrl(companyRaw, jobs);
+  const path = `/companies/${slug}`;
+  const n = open.length;
+  const depts = {};
+  for (const j of open) depts[j.dept || "Operations"] = (depts[j.dept || "Operations"] || 0) + 1;
+  const deptLine = Object.entries(depts).sort((a, b) => b[1] - a[1]).map(([d, c]) => `${htmlEscape(d)} (${c})`).join(" · ");
+  const remoteN = open.filter(isRemoteJob).length;
+  const newest = open[0] ? String(open[0].publishedAt || open[0].firstSeen || "").slice(0, 10) : "";
+  const trail = [{ name: "Home", path: "/" }, { name: "Companies", path: "/companies" }, { name: company, path }];
+  const lede = n
+    ? `${htmlEscape(company)} has <strong>${n}</strong> open job${n === 1 ? "" : "s"} in the USA${remoteN ? `, ${remoteN} of them remote` : ""}, from its official hiring board. ${deptLine ? `Teams hiring: ${deptLine}.` : ""} ${newest ? `Newest posting: ${htmlEscape(newest)}.` : ""} Updated ${htmlEscape(generatedAtEt || "daily")}.`
+    : `${htmlEscape(company)} has no open USA roles in our latest check (updated ${htmlEscape(generatedAtEt || "daily")}). Past postings are kept below for reference.`;
+  const body = `${crumbsHtml(trail)}
+    <h1>${htmlEscape(company)} Jobs${n ? ` — ${n} Open Role${n === 1 ? "" : "s"}` : ""}</h1>
+    <p class="lede">${lede}</p>
+    ${alertCta({ label: "startup", kw: company })}
+    ${n ? hubFacts(open, { showDepts: true, showCities: true }) : ""}
+    <p class="meta"><a href="${htmlEscape(careers)}" rel="noopener nofollow">${htmlEscape(company)} official careers page</a></p>
+    ${jobs.some((j) => isSeriesA(j.stage)) ? `<p class="meta">A source labels this company Series A. See <a href="/blog/startups-that-recently-raised-series-a-funding">startups that recently raised Series A funding</a>.</p>` : ""}
+    <h2>Open jobs at ${htmlEscape(company)}</h2>${n ? open.map(jobCard).join("") : `<p>No open roles right now. <a href="/alerts?kw=${encodeURIComponent(company)}&src=company">Get an email when ${htmlEscape(company)} posts a new job</a>, or browse <a href="/">all open startup jobs</a>.</p>`}
+    ${closed.length ? `<h2>Past ${htmlEscape(company)} jobs (no longer accepting applications)</h2>${closed.slice(0, 30).map(jobCard).join("")}${closed.length > 30 ? `<p class="meta">Showing the 30 most recent of ${closed.length} past postings.</p>` : ""}` : ""}
+    <p class="meta">Every listing links to ${htmlEscape(company)}'s official posting. Startboard never takes applications or fees.</p>`;
+  const org = { "@context": "https://schema.org", "@type": "Organization", name: company, url: careers };
   return layout({
-    title: `${company} startup jobs (USA) — Startboard`,
-    description: `Official and attributed USA startup jobs at ${company}, including closed postings kept for the record.`,
-    path: `/companies/${companySlug(company)}`,
-    robots: thin ? "noindex,follow" : "index,follow",
+    title: n ? `${company} Jobs: ${n} Open Role${n === 1 ? "" : "s"} (Hiring Now) | Startboard` : `${company} Jobs (No Open Roles Right Now) | Startboard`,
+    description: n
+      ? `Jobs at ${company}: ${n} open role${n === 1 ? "" : "s"}${remoteN ? ` (${remoteN} remote)` : ""}${deptLine ? ` in ${Object.keys(depts).slice(0, 3).join(", ").toLowerCase()}` : ""}. Official postings, updated daily. Apply direct.`
+      : `${company} has no open USA roles right now. See past postings and set a free alert for new ${company} jobs.`,
+    path,
+    robots: n ? "index,follow" : "noindex,follow",
+    jsonLd: [org, breadcrumbLd(trail)],
     body,
   });
 }
@@ -264,123 +287,144 @@ export function renderRolePage(dept, jobs, generatedAtEt) {
   });
 }
 
-export function renderJobPage(job, allForCompany, related) {
-  const closed = job.status === "closed";
-  const title = closed
-    ? `${job.title} at ${job.company} (closed) — Startboard`
-    : `${job.title} at ${job.company} — Startboard`;
-  const description = closed
-    ? `This ${job.company} role is closed. It was last seen in ${job.source} on ${(job.lastSeen || "").slice(0, 10)}. Official data only.`
-    : `${job.title} at ${job.company} (${job.location || "United States"}). Source: ${job.source}. Apply on the official posting.`;
-  const careers = careersUrl(job.company, allForCompany || [job]);
-  const first = (job.firstSeen || "").slice(0, 10);
-  const last = (job.lastSeen || "").slice(0, 10);
-  const posted = (job.publishedAt || job.firstSeen || "").slice(0, 10);
-  const applyUrl = job.applyUrl || job.sourceUrl || careers;
-  const applyLabel = job.source === "Remote OK" ? "View official posting on Remote OK" : "Apply on the official posting";
-  const fullHtml = job.descHtml && isSubstantialDesc(job.descHtml) ? job.descHtml : "";
-  const descBlock = closed
-    ? ""
-    : (fullHtml
-      ? `<div class="job-body">${fullHtml}</div>`
-      : `<p>${htmlEscape(job.desc || "The official posting has the full description. Startboard does not invent job details.")}</p>
-         <p class="meta">A longer official description is shown here when the source API provides one. Open the posting for the complete listing.</p>`);
+function fmtDate(iso) {
+  const t = Date.parse(iso || "");
+  if (!Number.isFinite(t)) return "";
+  return new Date(t).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" });
+}
 
-  const closedLine = closed
-    ? `<div class="notice"><strong>This role is closed.</strong> It is no longer in the official live feed. First seen ${htmlEscape(first) || "—"}; last seen in ${htmlEscape(job.source)} on ${htmlEscape(last) || "—"}.${job.closedAt ? ` Marked closed on ${htmlEscape(String(job.closedAt).slice(0,10))}.` : ""} Do not apply here — check the company's careers page for current openings.</div>
-       <a class="btn ghost" href="${htmlEscape(careers)}" rel="noopener">View company careers / source</a>`
-    : `${descBlock}
-       <h2>How to apply</h2>
-       <p>Startboard does not host applications. Use the official posting to apply.</p>
-       <a class="btn" href="${htmlEscape(applyUrl)}" rel="noopener">${htmlEscape(applyLabel)}</a>
-       <p class="meta" style="margin-top:10px">Source: ${htmlEscape(job.source)}. ${job.source === "Jobicy" ? "Jobs powered by Jobicy. " : ""}Always confirm details on the official page.</p>`;
+function refCard(r) {
+  return `<article class="card"><h3><a href="/jobs/${encodeURIComponent(r.cs)}/${encodeURIComponent(r.s)}">${htmlEscape(r.t)}</a></h3><div class="meta"><a href="/companies/${encodeURIComponent(r.cs)}">${htmlEscape(r.c)}</a> · ${htmlEscape(r.l || "")}${r.p ? ` · Posted ${htmlEscape(fmtDate(r.p))}` : ""}</div></article>`;
+}
 
-  const payLine = job.salText
-    ? `<span class="pill">${htmlEscape(job.salText)} (stated by source)</span>`
-    : `<span class="pill">Pay not stated in the source feed</span>`;
-
-  let jsonLd = null;
-  const datePosted = posted || "";
-  if (!closed && allowsJobPostingSchema(job.sourceKind) && applyUrl && datePosted && fullHtml && isSubstantialDesc(fullHtml)) {
-    const employment = String(job.type || "Full-time").toUpperCase().replace(/[\s-]+/g, "_");
-    jsonLd = {
-      "@context": "https://schema.org",
-      "@type": "JobPosting",
-      title: job.title,
-      description: fullHtml,
-      datePosted,
-      employmentType: employment || "FULL_TIME",
-      hiringOrganization: { "@type": "Organization", name: job.company },
-      url: SITE + `/jobs/${job.companySlug}/${job.slug}`,
-      directApply: false,
-      identifier: { "@type": "PropertyValue", name: job.source || "Startboard", value: job.id },
-    };
-    if (job.workplace === "Remote") {
-      jsonLd.jobLocationType = "TELECOMMUTE";
-      jsonLd.applicantLocationRequirements = { "@type": "Country", name: "United States" };
-      if (job.location && !/^remote/i.test(job.location)) {
-        jsonLd.jobLocation = { "@type": "Place", address: { "@type": "PostalAddress", addressCountry: "US", addressLocality: job.location } };
-      }
-    } else {
-      jsonLd.jobLocation = { "@type": "Place", address: { "@type": "PostalAddress", addressCountry: "US", addressLocality: job.location || "United States" } };
-    }
-    if (job.salMin || job.salMax) {
-      const min = (job.salMin || job.salMax) * 1000;
-      const max = (job.salMax || job.salMin) * 1000;
-      jsonLd.baseSalary = {
-        "@type": "MonetaryAmount",
-        currency: "USD",
-        value: { "@type": "QuantitativeValue", minValue: min, maxValue: max, unitText: "YEAR" },
-      };
+/** Similar open jobs from other companies (precomputed pool keyed by dept|metro). */
+function poolPicks(job, simPool, limit = 6) {
+  if (!simPool) return [];
+  const dept = job.dept || "Operations";
+  const metros = METROS.filter((m) => jobsInMetro([{ ...job, status: "open" }], m).length).map((m) => m.slug);
+  const keys = [...metros.filter((s) => s !== "remote").map((s) => dept + "|" + s), ...(metros.includes("remote") ? [dept + "|remote"] : []), dept + "|"];
+  const out = [];
+  const seen = new Set([job.companySlug + "/" + job.slug]);
+  for (const k of keys) {
+    for (const r of simPool[k] || []) {
+      const id = r.cs + "/" + r.s;
+      if (seen.has(id) || r.cs === job.companySlug) continue;
+      seen.add(id); out.push(r);
+      if (out.length >= limit) return out;
     }
   }
+  return out;
+}
 
-  const similar = (related || []).filter((j) => (j.status || "open") === "open").slice(0, 6);
-  const similarBlock = similar.length
-    ? `<h2>Similar open roles</h2>${similar.map(jobCard).join("")}`
-    : "";
+export function renderJobPage(job, allForCompany, related, opts = {}) {
+  const closed = job.status === "closed";
+  const company = cleanCompany(opts.companyName || job.company, job.companySlug);
+  const cslug = job.companySlug;
+  const path = `/jobs/${cslug}/${job.slug}`;
+  const loc = job.location || (job.workplace === "Remote" ? "Remote (US)" : "United States");
+  const postedIsoStr = postedIso(job);
+  const posted = fmtDate(postedIsoStr);
+  const last = fmtDate(job.lastSeen);
+  const careers = careersUrl(job.company, allForCompany || [job]);
+  const applyUrl = job.applyUrl || job.sourceUrl || careers;
+  const applyLabel = job.sourceKind === "ats" ? `Apply on ${company}'s official posting` : `View the official posting (${job.source || "source"})`;
+  const fullHtml = job.descHtml && isSubstantialDesc(job.descHtml) ? job.descHtml : "";
+  const pay = job.salText ? job.salText : "";
+  const title = closed
+    ? `${job.title} at ${company} (No Longer Accepting Applications) | Startboard`
+    : `${job.title} at ${company} — ${loc.split(/[;|]/)[0].trim()}${pay ? " · " + pay : ""} | Startboard`;
+  const description = closed
+    ? `${company} is no longer accepting applications for ${job.title}. See similar open ${job.dept || "startup"} jobs and ${company}'s current openings.`
+    : `${company} is hiring a ${job.title} (${loc.split(/[;|]/)[0].trim()}).${pay ? " Pay: " + pay + " (stated)." : ""} Posted ${posted || "recently"}. Apply on the official posting.`;
+
+  const { ld } = closed ? { ld: null } : jobPostingLd(job, { descHtml: fullHtml, company });
+  const sameCoOpen = (allForCompany || []).filter((j) => j.status === "open" && j.slug !== job.slug);
+  const picks = poolPicks(job, opts.simPool, 6);
+  const relatedSame = (related || []).filter((j) => (j.status || "open") === "open" && j.slug !== job.slug).slice(0, 4);
+
+  const applyBlock = closed
+    ? `<div class="notice" role="status"><strong>No longer accepting applications.</strong> This ${htmlEscape(company)} role left the employer's official hiring feed${job.closedAt ? ` on ${htmlEscape(fmtDate(job.closedAt))}` : ""}. It was first seen ${htmlEscape(fmtDate(job.firstSeen) || "—")} and last seen ${htmlEscape(last || "—")}. Do not apply here; browse the similar open roles below or ${htmlEscape(company)}'s current openings.</div>`
+    : `<div class="apply-box"><a class="cta-btn" href="${htmlEscape(applyUrl)}" rel="noopener nofollow" target="_blank">${htmlEscape(applyLabel)}</a>
+       <p class="meta">You apply directly with ${htmlEscape(company)}. Startboard does not collect applications or charge anything.</p></div>`;
+
+  const descBlock = closed ? "" : (fullHtml
+    ? `<h2>About the role</h2><div class="job-body">${fullHtml}</div>`
+    : `<h2>About the role</h2><p>${htmlEscape(job.desc || "")}</p><p class="meta">The full description is on the official posting.</p>`);
 
   const deptSlug = DEPT_SLUGS[job.dept] || "";
-  const metroHits = METROS.filter((m) => jobsInMetro([job], m).length);
-  const relatedLandings = [
+  const metroHits = METROS.filter((m) => jobsInMetro([{ ...job, status: "open" }], m).length);
+  const browse = [
     deptSlug ? `<a href="/roles/${deptSlug}">${htmlEscape(job.dept)} jobs</a>` : "",
-    ...metroHits.slice(0, 4).map((m) => {
-      const href = deptSlug ? `/locations/${m.slug}/${deptSlug}` : `/locations/${m.slug}`;
-      const label = m.slug === "remote" ? "Remote US jobs" : `Startup jobs in ${m.name}`;
-      return `<a href="${href}">${htmlEscape(label)}</a>`;
-    }),
+    ...metroHits.slice(0, 3).map((m) => deptSlug
+      ? `<a href="/locations/${m.slug}/${deptSlug}">${htmlEscape(m.slug === "remote" ? `Remote ${String(job.dept).toLowerCase()} jobs` : `${job.dept} jobs in ${m.name}`)}</a>`
+      : `<a href="/locations/${m.slug}">${htmlEscape(m.slug === "remote" ? "Remote US jobs" : `Startup jobs in ${m.name}`)}</a>`),
+    `<a href="/companies/${encodeURIComponent(cslug)}">All ${htmlEscape(company)} jobs</a>`,
   ].filter(Boolean);
-  const landingLine = relatedLandings.length
-    ? `<p class="meta">Browse: ${relatedLandings.join(" · ")}</p>`
-    : "";
+
   const trail = [
-    {name:"Home",path:"/"},
-    {name:"Companies",path:"/companies"},
-    {name:job.company,path:`/companies/${job.companySlug}`},
-    {name:job.title,path:`/jobs/${job.companySlug}/${job.slug}`},
+    { name: "Home", path: "/" },
+    { name: "Companies", path: "/companies" },
+    { name: company, path: `/companies/${cslug}` },
+    { name: job.title, path },
   ];
   const schemas = [breadcrumbLd(trail)];
-  if (jsonLd) schemas.unshift(jsonLd);
+  if (ld) schemas.unshift(ld);
+
+  const similarHtml = picks.length || relatedSame.length
+    ? `<h2>${closed ? "Similar open jobs" : "Similar jobs"}</h2>${picks.map(refCard).join("")}${relatedSame.map(jobCard).join("")}`
+    : "";
+  const moreCo = sameCoOpen.length
+    ? `<h2>More open jobs at ${htmlEscape(company)} (${sameCoOpen.length})</h2>${sameCoOpen.slice(0, 8).map(jobCard).join("")}${sameCoOpen.length > 8 ? `<p><a href="/companies/${encodeURIComponent(cslug)}">See all ${sameCoOpen.length} ${htmlEscape(company)} jobs</a></p>` : ""}`
+    : "";
 
   const body = `${crumbsHtml(trail)}
-    <p class="meta"><a href="/companies/${encodeURIComponent(job.companySlug)}">${htmlEscape(job.company)}</a> · ${htmlEscape(job.location || "")} · ${htmlEscape(job.dept || "")}
-    ${closed ? '<span class="pill closed">Closed</span>' : '<span class="pill open">Open</span>'}
-    <span class="pill">${htmlEscape(job.workplace || "")}</span>
-    <span class="pill">${htmlEscape(job.source)}</span>
-    ${job.stage ? `<span class="pill">Stage as stated: ${htmlEscape(job.stage)}</span>` : ""}
-    ${payLine}</p>
     <h1>${htmlEscape(job.title)}</h1>
-    <p class="meta">Posted / first seen ${htmlEscape(posted || first) || "—"}${last ? ` · Last seen ${htmlEscape(last)}` : ""} · <a href="${htmlEscape(careers)}">Company careers page</a></p>
-    ${closedLine}
-    ${isSeriesA(job.stage) ? `<p class="meta">This posting's source states a Series A stage. See <a href="/blog/startups-that-recently-raised-series-a-funding">startups that recently raised Series A funding</a>.</p>` : ""}
-    ${similarBlock}
-    ${landingLine}
-    <p class="disclaimer">Facts on this page come from the named official source. We do not invent salary, location, or job requirements.</p>`;
+    <p class="meta"><a href="/companies/${encodeURIComponent(cslug)}"><strong>${htmlEscape(company)}</strong></a> · ${htmlEscape(loc)}${job.dept ? " · " + htmlEscape(job.dept) : ""}</p>
+    <div class="meta-grid">
+      ${closed ? '<span class="pill closed">No longer accepting applications</span>' : '<span class="pill open">Accepting applications</span>'}
+      ${job.workplace ? `<span class="pill">${htmlEscape(job.workplace)}</span>` : ""}
+      ${job.type ? `<span class="pill">${htmlEscape(job.type)}</span>` : ""}
+      ${job.level ? `<span class="pill">${htmlEscape(job.level)}</span>` : ""}
+      ${pay ? `<span class="pill">${htmlEscape(pay)} (stated)</span>` : `<span class="pill">Pay not stated</span>`}
+    </div>
+    <p class="meta"><strong>Posted:</strong> <time datetime="${htmlEscape(postedIsoStr)}">${htmlEscape(posted || "—")}</time>${last ? ` · <strong>Last checked:</strong> <time datetime="${htmlEscape(job.lastSeen)}">${htmlEscape(last)}</time>` : ""} · Source: ${htmlEscape(job.source || "")}</p>
+    ${applyBlock}
+    ${closed ? similarHtml + moreCo : ""}
+    ${descBlock}
+    ${closed ? "" : `<h2>How to apply</h2><p>Apply on ${htmlEscape(company)}'s official posting. Always confirm pay, location, and eligibility there.</p><p><a class="btn" href="${htmlEscape(applyUrl)}" rel="noopener nofollow" target="_blank">${htmlEscape(applyLabel)}</a></p>`}
+    ${alertCta({ label: job.dept ? String(job.dept).toLowerCase() : "startup", dept: job.dept || "", remote: job.workplace === "Remote" })}
+    ${closed ? "" : similarHtml + moreCo}
+    <p class="meta">Browse: ${browse.join(" · ")}</p>
+    <p class="disclaimer">Facts on this page come from ${htmlEscape(company)}'s official posting (${htmlEscape(job.source || "")}). We do not invent salary, location, or requirements.</p>`;
 
   return layout({
-    title, description,
-    path: `/jobs/${job.companySlug}/${job.slug}`,
+    title, description, path,
+    robots: closed ? "noindex,follow" : "index,follow",
     jsonLd: schemas, body,
+  });
+}
+
+/** A job URL we no longer have a record for: keep it live (never 404), point to open jobs. */
+export function renderArchivedJobPage(cslug, jslug, companyName, openForCompany, simPool) {
+  const company = cleanCompany(companyName || humanizeSlug(cslug), cslug);
+  const t = humanizeSlug(jslug);
+  const path = `/jobs/${cslug}/${jslug}`;
+  const open = (openForCompany || []).filter((j) => j.status === "open");
+  const picks = [];
+  for (const k of Object.keys(simPool || {}).filter((k) => k.endsWith("|"))) picks.push(...(simPool[k] || []).slice(0, 1));
+  const trail = [{ name: "Home", path: "/" }, { name: "Companies", path: "/companies" }, { name: company, path: `/companies/${cslug}` }, { name: t, path }];
+  const body = `${crumbsHtml(trail)}
+    <h1>${htmlEscape(t)}</h1>
+    <p class="meta">${htmlEscape(company)}</p>
+    <div class="notice" role="status"><strong>No longer accepting applications.</strong> This role was removed from the employer's official hiring feed and is kept here for reference. Browse ${htmlEscape(company)}'s open roles or similar jobs below.</div>
+    ${alertCta({ label: "startup" })}
+    ${open.length ? `<h2>Open jobs at ${htmlEscape(company)} (${open.length})</h2>${open.slice(0, 10).map(jobCard).join("")}` : ""}
+    ${picks.length ? `<h2>Open startup jobs</h2>${picks.slice(0, 8).map(refCard).join("")}` : ""}
+    <p class="meta"><a href="/">All open startup jobs</a> · <a href="/companies/${encodeURIComponent(cslug)}">${htmlEscape(company)} jobs</a></p>`;
+  return layout({
+    title: `${t} at ${company} (No Longer Accepting Applications) | Startboard`,
+    description: `${company} is no longer accepting applications for this role. See ${company}'s open jobs and similar startup jobs.`,
+    path, robots: "noindex,follow", jsonLd: breadcrumbLd(trail), body,
   });
 }
 
@@ -473,4 +517,37 @@ export function buildSitemap(openHomeLastmod, companies, jobs, plan = null) {
     add(`/jobs/${encodeURIComponent(j.companySlug)}/${encodeURIComponent(j.slug)}`, ymd(j.lastSeen || j.lastmod), "weekly", j.status === "open" ? "0.6" : "0.3");
   }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
+}
+
+function xmlEsc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function urlset(rows) {
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows.map(([loc, lm]) => `<url><loc>${xmlEsc(SITE + loc)}</loc>${lm ? `<lastmod>${lm}</lastmod>` : ""}</url>`).join("\n")}\n</urlset>\n`;
+}
+export const SITEMAP_JOBS_PER_FILE = 5000;
+/**
+ * Sitemap index + child sitemaps. Returns { index, files: { name: xml } }.
+ * core = static pages + hubs (governed by the unlock plan); companies = employers
+ * with open jobs; jobs-N = every open job page (closed jobs are noindex, left out).
+ */
+export function buildSitemaps(lastmod, companies, catalogJobs, landing, plan) {
+  const files = {};
+  files["sitemap-core.xml"] = buildSitemap(lastmod, [], landing, plan).replace(/<url><loc>[^<]*\/jobs\/[^<]*<\/loc>.*?<\/url>\n?/g, "");
+  const ymd = (x) => String(x || "").slice(0, 10);
+  const cos = (companies || []).filter((c) => (c.open || 0) > 0).map((c) => [`/companies/${encodeURIComponent(c.slug)}`, ymd(c.lastmod) || lastmod]);
+  files["sitemap-companies.xml"] = urlset(cos);
+  const seen = new Set();
+  const jobs = [];
+  for (const j of catalogJobs || []) {
+    if (j.status !== "open" || !j.companySlug || !j.slug) continue;
+    const loc = `/jobs/${encodeURIComponent(j.companySlug)}/${encodeURIComponent(j.slug)}`;
+    if (seen.has(loc)) continue;
+    seen.add(loc);
+    jobs.push([loc, ymd(j.lastSeen) || lastmod]);
+  }
+  jobs.sort((a, b) => b[1].localeCompare(a[1]));
+  for (let i = 0; i * SITEMAP_JOBS_PER_FILE < jobs.length; i++) {
+    files[`sitemap-jobs-${i + 1}.xml`] = urlset(jobs.slice(i * SITEMAP_JOBS_PER_FILE, (i + 1) * SITEMAP_JOBS_PER_FILE));
+  }
+  const index = `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${Object.keys(files).map((n) => `<sitemap><loc>${SITE}/${n}</loc><lastmod>${lastmod}</lastmod></sitemap>`).join("\n")}\n</sitemapindex>\n`;
+  return { index, files, counts: { companies: cos.length, jobs: jobs.length } };
 }
