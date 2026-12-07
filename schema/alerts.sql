@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS subscribers (
   last_sent_day TEXT,                          -- YYYY-MM-DD (America/New_York) of last digest
   err_count INTEGER NOT NULL DEFAULT 0,
   consent_at TEXT,
-  consent_kind TEXT
+  consent_kind TEXT,
+  signup_src TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_sub_status ON subscribers(status, last_sent_day);
 CREATE INDEX IF NOT EXISTS idx_sub_confirm ON subscribers(confirm_hash);

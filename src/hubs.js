@@ -209,17 +209,15 @@ export function metroNote(slug) { return METRO_NOTES[slug] ? `<p>${htmlEscape(ME
 
 /** Free job-alert sign-up CTA (links to the existing /alerts form, prefilled). */
 export function alertCta({ label, dept, loc, remote, kw } = {}) {
-  const q = new URLSearchParams();
-  if (dept) q.set("dept", dept);
-  if (loc) q.set("loc", loc);
-  if (remote) q.set("remote", "1");
-  if (kw) q.set("kw", kw);
-  q.set("src", "hub");
-  const href = "/alerts?" + q.toString();
+  const attrs = ['href="/alerts"', 'data-alert-src="hub"'];
+  if (dept) attrs.push(`data-alert-dept="${htmlEscape(dept)}"`);
+  if (loc) attrs.push(`data-alert-loc="${htmlEscape(loc)}"`);
+  if (remote) attrs.push('data-alert-remote="1"');
+  if (kw) attrs.push(`data-alert-kw="${htmlEscape(kw)}"`);
   return `<div class="cta">
     <strong>Get new ${htmlEscape(label || "startup")} jobs by email — free.</strong>
     <span class="meta">One daily digest on days with new matches. Confirm by email; unsubscribe any time.</span>
-    <a class="cta-btn" href="${htmlEscape(href)}">Create a free job alert</a>
+    <a class="cta-btn" ${attrs.join(" ")}>Create a free job alert</a>
   </div>`;
 }
 

@@ -265,7 +265,7 @@ function formBody(env, { mode, v, token, ts, error, notice }) {
 ${error ? `<div class="err" role="alert">${esc(error)}</div>` : ""}${notice ? `<div class="ok">${esc(notice)}</div>` : ""}
 <form method="post" action="${manage ? "/api/alerts/update" : "/api/alerts/subscribe"}" autocomplete="on">
 ${manage ? `<input type="hidden" name="t" value="${esc(token)}">` : `<label class="f" for="email" style="margin-top:8px">Email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="${esc(c.email || "")}" placeholder="you@example.com">`}
-${manage ? "" : `<input type="hidden" name="ts" value="${esc(ts)}">`}
+${manage ? "" : `<input type="hidden" name="ts" value="${esc(ts)}"><input type="hidden" name="src" id="alert-src" value="">`}
 ${submitBtn}
 ${manage ? "" : `<p class="hint" style="margin:8px 0 0">You'll get new startup job emails. Unsubscribe anytime.</p>`}
 <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
@@ -383,6 +383,7 @@ async function handleSubscribe(request, env) {
   const consentAt = nowIso();
   const consentKind = "implied_submit";
   await ensureConsentCols(env);
+  const signupSrc = cleanSignupSrc(f.src);
 
   const dayKey = new Date().toISOString().slice(0, 10);
   const emailKey = (await sha256hex(salt + "|em|" + email)).slice(0, 24);
@@ -404,12 +405,12 @@ async function handleSubscribe(request, env) {
     let id;
     const vals = [JSON.stringify(c.keywords), JSON.stringify(c.depts), JSON.stringify(c.levels), c.workplace, JSON.stringify(c.locations), c.include_remote];
     if (existing) {
-      await env.DB.prepare("UPDATE subscribers SET status='pending', keywords=?, depts=?, levels=?, workplace=?, locations=?, include_remote=?, confirm_hash=?, created_at=?, confirmed_at=NULL, unsub_at=NULL, last_feed_at=NULL, last_sent_at=NULL, last_sent_day=NULL, err_count=0, consent_at=?, consent_kind=? WHERE id=?")
-        .bind(...vals, confirmHash, nowIso(), consentAt, consentKind, existing.id).run();
+      await env.DB.prepare("UPDATE subscribers SET status='pending', keywords=?, depts=?, levels=?, workplace=?, locations=?, include_remote=?, confirm_hash=?, created_at=?, confirmed_at=NULL, unsub_at=NULL, last_feed_at=NULL, last_sent_at=NULL, last_sent_day=NULL, err_count=0, consent_at=?, consent_kind=?, signup_src=? WHERE id=?")
+        .bind(...vals, confirmHash, nowIso(), consentAt, consentKind, signupSrc, existing.id).run();
       id = existing.id;
     } else {
-      const r = await env.DB.prepare("INSERT INTO subscribers (email,status,keywords,depts,levels,workplace,locations,include_remote,confirm_hash,created_at,consent_at,consent_kind) VALUES (?,'pending',?,?,?,?,?,?,?,?,?,?)")
-        .bind(email, ...vals, confirmHash, nowIso(), consentAt, consentKind).run();
+      const r = await env.DB.prepare("INSERT INTO subscribers (email,status,keywords,depts,levels,workplace,locations,include_remote,confirm_hash,created_at,consent_at,consent_kind,signup_src) VALUES (?,'pending',?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(email, ...vals, confirmHash, nowIso(), consentAt, consentKind, signupSrc).run();
       id = r.meta.last_row_id;
     }
     msg = renderConfirmEmail(env, confirmTok, await manageToken(env, id));
@@ -506,10 +507,14 @@ async function handleForm(request, env) {
   return htmlResp(page({ title: "Job alerts by email — Startup Jobs USA", path: "/alerts", index: true, body: formBody(env, { mode: "subscribe", ts: await makeTs(env), v }) }), 200, { "cache-control": "no-store" });
 }
 
+function cleanSignupSrc(s) {
+  return String(s || "").toLowerCase().replace(/[^a-z0-9_.:/-]/g, "").slice(0, 80);
+}
 async function ensureConsentCols(env) {
   if (ensureConsentCols.done) return;
   try { await env.DB.prepare("ALTER TABLE subscribers ADD COLUMN consent_at TEXT").run(); } catch (e) { /* already present */ }
   try { await env.DB.prepare("ALTER TABLE subscribers ADD COLUMN consent_kind TEXT").run(); } catch (e) { /* already present */ }
+  try { await env.DB.prepare("ALTER TABLE subscribers ADD COLUMN signup_src TEXT").run(); } catch (e) { /* already present */ }
   ensureConsentCols.done = true;
 }
 

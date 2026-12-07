@@ -65,6 +65,7 @@ ${robotsTag}
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>${CSS}</style>
 ${ld}
+<script src="/alert-attr.js"></script>
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-44W73Y28SY"></script>
 <script>
   window.dataLayer = window.dataLayer || [];
@@ -229,7 +230,7 @@ export function renderCompanyPage(companyRaw, jobs, generatedAtEt, opts = {}) {
     ${n ? hubFacts(open, { showDepts: true, showCities: true }) : ""}
     <p class="meta"><a href="${htmlEscape(careers)}" rel="noopener nofollow">${htmlEscape(company)} official careers page</a></p>
     ${jobs.some((j) => isSeriesA(j.stage)) ? `<p class="meta">A source labels this company Series A. See <a href="/blog/startups-that-recently-raised-series-a-funding">startups that recently raised Series A funding</a>.</p>` : ""}
-    <h2>Open jobs at ${htmlEscape(company)}</h2>${n ? open.map(jobCard).join("") : `<p>No open roles right now. <a href="/alerts?kw=${encodeURIComponent(company)}&src=company">Get an email when ${htmlEscape(company)} posts a new job</a>, or browse <a href="/">all open startup jobs</a>.</p>`}
+    <h2>Open jobs at ${htmlEscape(company)}</h2>${n ? open.map(jobCard).join("") : `<p>No open roles right now. <a href="/alerts" data-alert-src="company" data-alert-kw="${htmlEscape(company)}">Get an email when ${htmlEscape(company)} posts a new job</a>, or browse <a href="/">all open startup jobs</a>.</p>`}
     ${closed.length ? `<h2>Past ${htmlEscape(company)} jobs (no longer accepting applications)</h2>${closed.slice(0, 30).map(jobCard).join("")}${closed.length > 30 ? `<p class="meta">Showing the 30 most recent of ${closed.length} past postings.</p>` : ""}` : ""}
     <p class="meta">Every listing links to ${htmlEscape(company)}'s official posting. Startup Jobs USA never takes applications or fees.</p>`;
   const org = { "@context": "https://schema.org", "@type": "Organization", name: company, url: careers };
