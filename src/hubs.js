@@ -2,6 +2,7 @@
 // data-driven hub copy, the free job-alert CTA, and the gradual-unlock governor
 // that limits how many NEW indexable hub URLs appear per week.
 import { htmlEscape, DEPT_SLUGS } from "./board.js";
+import { plausibleSalary } from "./jobld.js";
 import { layout, jobCard, breadcrumbLd, crumbsHtml } from "./pages.js";
 import { asOf, companyCard } from "./content.js";
 import {
@@ -175,7 +176,7 @@ export function hubFacts(matches, { showDepts = false, showCities = false } = {}
   const hybrid = open.filter((j) => j.workplace === "Hybrid").length;
   const entry = open.filter(isEntryLevelJob).length;
   const intern = open.filter(isInternshipJob).length;
-  const paid = open.filter((j) => (j.salMin || j.salMax) && annualUsd(j.salMin || j.salMax) > 20000);
+  const paid = open.filter((j) => plausibleSalary(j));
   const items = [];
   items.push(`<li><strong>${open.length}</strong> open role${open.length === 1 ? "" : "s"} at <strong>${cos.length}</strong> compan${cos.length === 1 ? "y" : "ies"}. Most openings: ${top.join(", ")}.</li>`);
   items.push(`<li>Work setup: ${pct(remote, open.length)}% remote${hybrid ? `, ${pct(hybrid, open.length)}% hybrid` : ""}, the rest on-site or not stated.</li>`);

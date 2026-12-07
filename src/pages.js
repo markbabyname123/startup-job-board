@@ -1,6 +1,6 @@
 import { SITE, htmlEscape, slugify, companySlug, DEPT_SLUGS, allowsJobPostingSchema, careersUrl, formatEt, isSubstantialDesc, stripHtml } from "./board.js";
 import { alertCta, hubFacts, sectorNote, legalJobs, HUB_MIN_OPEN } from "./hubs.js";
-import { jobPostingLd, cleanCompany, postedIso, humanizeSlug } from "./jobld.js";
+import { jobPostingLd, cleanCompany, postedIso, humanizeSlug, renderableDesc, plausibleSalary } from "./jobld.js";
 import { METROS, jobsInMetro, jobsInMetroDept, COMBO_MIN_OPEN, openJobs, isSeriesA, isEntryLevelJob, isInternshipJob, hasAiSignal, isEngineeringRole, hasFintechSignal, isRemoteJob, isPmRole } from "./filters.js";
 
 const CSS = `
@@ -176,7 +176,7 @@ export function jobCard(j) {
   const when = j.status === "closed"
     ? `Last seen ${htmlEscape((j.lastSeen || "").slice(0, 10))}`
     : ((j.publishedAt || j.firstSeen) ? `Posted ${htmlEscape(String(j.publishedAt || j.firstSeen).slice(0, 10))}` : "");
-  const pay = j.salText ? `<span class="pill">${htmlEscape(j.salText)} (stated)</span>` : "";
+  const pay = j.salText && plausibleSalary(j) ? `<span class="pill">${htmlEscape(j.salText)} (stated)</span>` : "";
   const co = j.companySlug ? `/companies/${encodeURIComponent(j.companySlug)}` : "";
   const coName = cleanCompany(j.company, j.companySlug);
   const coLink = co ? `<a href="${co}">${htmlEscape(coName)}</a>` : htmlEscape(coName);
@@ -328,8 +328,9 @@ export function renderJobPage(job, allForCompany, related, opts = {}) {
   const careers = careersUrl(job.company, allForCompany || [job]);
   const applyUrl = job.applyUrl || job.sourceUrl || careers;
   const applyLabel = job.sourceKind === "ats" ? `Apply on ${company}'s official posting` : `View the official posting (${job.source || "source"})`;
-  const fullHtml = job.descHtml && isSubstantialDesc(job.descHtml) ? job.descHtml : "";
-  const pay = job.salText ? job.salText : "";
+  const fullHtml = renderableDesc(job.descHtml);
+  const sal = plausibleSalary(job);
+  const pay = sal ? (job.salText && /\d/.test(job.salText) && /[–-]|to/.test(job.salText) ? job.salText : `$${Math.round(sal.min / 1000)}k–$${Math.round(sal.max / 1000)}k`) : "";
   const title = closed
     ? `${job.title} at ${company} (No Longer Accepting Applications) | Startboard`
     : `${job.title} at ${company} — ${loc.split(/[;|]/)[0].trim()}${pay ? " · " + pay : ""} | Startboard`;

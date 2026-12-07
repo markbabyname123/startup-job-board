@@ -4,7 +4,7 @@
 // (or jobLocationType TELECOMMUTE + applicantLocationRequirements). Recommended:
 // validThrough, employmentType, baseSalary (only when the employer states it),
 // directApply, identifier.
-import { SITE, isSubstantialDesc, allowsJobPostingSchema } from "./board.js";
+import { SITE, isSubstantialDesc, allowsJobPostingSchema, sanitizeJobHtml } from "./board.js";
 import { STATES, jobStates } from "./hubs.js";
 
 const NON_US = /\b(united kingdom|\buk\b|england|london|ireland|dublin|canada|toronto|vancouver|montreal|ontario|india|bangalore|bengaluru|hyderabad|germany|berlin|munich|france|paris|spain|madrid|barcelona|netherlands|amsterdam|poland|warsaw|portugal|lisbon|israel|tel aviv|singapore|australia|sydney|melbourne|japan|tokyo|brazil|são paulo|sao paulo|mexico city|argentina|buenos aires|colombia|philippines|emea|apac|latam|europe)\b/i;
@@ -90,15 +90,11 @@ export function jobPostingLd(job, { nowMs = Date.now(), descHtml = "", company =
     ld.jobLocationType = "TELECOMMUTE";
     ld.applicantLocationRequirements = { "@type": "Country", name: "USA" };
   }
-  const lo = Number(job.salMin || 0), hi = Number(job.salMax || 0);
-  if (lo || hi) {
-    const k = (v) => (v > 0 && v < 2000 ? v * 1000 : v);
-    const min = k(lo || hi), max = k(hi || lo);
-    if (min >= 15000 && max <= 2000000) {
-      ld.baseSalary = { "@type": "MonetaryAmount", currency: "USD", value: min === max
-        ? { "@type": "QuantitativeValue", value: min, unitText: "YEAR" }
-        : { "@type": "QuantitativeValue", minValue: Math.min(min, max), maxValue: Math.max(min, max), unitText: "YEAR" } };
-    }
+  const sal = plausibleSalary(job);
+  if (sal) {
+    ld.baseSalary = { "@type": "MonetaryAmount", currency: "USD", value: sal.min === sal.max
+      ? { "@type": "QuantitativeValue", value: sal.min, unitText: "YEAR" }
+      : { "@type": "QuantitativeValue", minValue: sal.min, maxValue: sal.max, unitText: "YEAR" } };
   }
   return { ld, reason: "ok" };
 }
@@ -107,4 +103,32 @@ export function jobPostingLd(job, { nowMs = Date.now(), descHtml = "", company =
 export function humanizeSlug(s) {
   return String(s || "").replace(/-[0-9a-f]{6,}$/i, "").split("-").filter(Boolean)
     .map((w) => (w.length <= 3 && /^(ai|ml|qa|ui|ux|vp|hr|it|us|sre|gtm|seo|api)$/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(" ");
+}
+
+function decodeEntities(s) {
+  return String(s || "")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+}
+
+/** Official description as safe HTML. Greenhouse sends entity-encoded HTML; decode then sanitize. */
+export function renderableDesc(raw) {
+  let s = String(raw || "");
+  if (!s) return "";
+  const enc = (s.match(/&lt;\/?[a-z]/gi) || []).length;
+  const real = (s.match(/<\/?[a-z]/gi) || []).length;
+  if (enc > real) s = sanitizeJobHtml(decodeEntities(s), 12000);
+  return isSubstantialDesc(s) ? s : "";
+}
+
+/** Stated annual USD pay range, only when it looks like a real range (not a number scraped from prose). */
+export function plausibleSalary(j) {
+  const k = (v) => { const n = Number(v || 0); return n > 0 && n < 2000 ? n * 1000 : n; };
+  const min = k(j && j.salMin), max = k(j && j.salMax);
+  if (!min || !max) return null;
+  const lo = Math.min(min, max), hi = Math.max(min, max);
+  if (lo < 20000 || hi > 900000 || hi / lo > 4) return null;
+  return { min: lo, max: hi };
 }
