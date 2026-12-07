@@ -165,7 +165,7 @@ async function writeSitemaps(env, lastmod, companies, catalogJobs, landing, plan
 }
 
 /** Full job records (with descriptions and stated pay) for one company, cached per company. */
-const JOBD_V = 4;
+const JOBD_V = 5;
 const ENRICH_TYPES = new Set(["greenhouse", "ashby", "lever"]);
 function needsEnrich(jobs, info) {
   if (!info || !ENRICH_TYPES.has(info.type) || !info.token) return false;
@@ -228,7 +228,13 @@ async function companyDetail(env, cslug, entry) {
     for (const j of rec.jobs || []) {
       const cs = j.companySlug || companySlug(j.company || rec.name);
       (groups[cs] = groups[cs] || []).push(j);
-      if (!infos[cs] && rec.info && rec.info.type) infos[cs] = { type: rec.info.type, token: rec.info.token };
+      if (!infos[cs]) {
+        if (rec.info && rec.info.type && rec.info.token) infos[cs] = { type: rec.info.type, token: rec.info.token };
+        else {
+          const f = CORE_FEEDS.find((x) => x.company === rec.name || companySlug(x.company) === cs);
+          if (f) infos[cs] = { type: f.type, token: f.token };
+        }
+      }
     }
   }
   const index = await kvJsonCached(env, "companyIndex", {});
