@@ -24,6 +24,7 @@ import { renderLocationsHub, renderLocationPage, renderLocationRolePage } from "
 import { similarJobs, METROS, BLOG_POSTS, openLandingJobs } from "./filters.js";
 import { hubCandidates, planUnlock, applyRobots, renderStatePage, renderLegalPage, stateCounts, legalJobs, longtailCandidates, renderLongtailPage, longtailLinks, LEVELS } from "./hubs.js";
 import { metroMatches } from "./filters.js";
+import { cleanCompany } from "./jobld.js";
 import { isInternshipJob, isEntryLevelJob, isRemoteJob, openJobs } from "./filters.js";
 import { handleAlerts, runAlerts, buildAlertFeed, injectHomeLink, enabled as alertsEnabled, ALERT_CRON } from "./alerts.js";
 
@@ -156,7 +157,9 @@ async function writeSitemaps(env, lastmod, companies, catalogJobs, landing, plan
     }
     const urls = [SITE + "/", SITE + "/sitemap.xml", ...fresh].slice(0, 9000);
     const status = await pingIndexNow(urls);
-    await kvPut(env, "indexnowJobs", { since: new Date().toISOString(), lastCount: urls.length, lastStatus: status, at: new Date().toISOString(), sitemapCounts: sm.counts });
+    const ok = /\b20[02]\b/.test(String(status));
+    // Only move the cursor forward when a search engine accepted the batch, so a 429 retries next rebuild.
+    await kvPut(env, "indexnowJobs", { since: ok ? new Date().toISOString() : since, lastCount: urls.length, lastStatus: status, at: new Date().toISOString(), sitemapCounts: sm.counts });
   } catch (e) { /* best effort */ }
   return sm.counts;
 }
@@ -1033,6 +1036,13 @@ async function handlePages(request, env) {
   if (path === "/sitemap.xml") {
     const sm = await env.BOARD.get("sitemap") || `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE}/</loc></url></urlset>`;
     return new Response(sm, { headers: XML_HEADERS });
+  }
+  if (path === "/companies.json") {
+    const index = await kvJsonCached(env, "companyIndex", {});
+    const rows = Object.values(index || {}).filter((c) => (c.open || 0) > 0)
+      .map((c) => ({ slug: c.slug, name: cleanCompany(c.company, c.slug), open: c.open, url: `${SITE}/companies/${c.slug}` }))
+      .sort((a, b) => b.open - a.open);
+    return new Response(JSON.stringify({ count: rows.length, companies: rows }), { headers: JSON_HEADERS });
   }
   if (path === "/sources") return new Response(renderSourcesPage(), { headers: HTML_HEADERS });
 
