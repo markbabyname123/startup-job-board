@@ -133,3 +133,13 @@ export function plausibleSalary(j) {
   if (lo === hi || lo < 20000 || hi > 900000 || hi / lo > 4) return null;
   return { min: lo, max: hi };
 }
+
+/** Safe stored description from any ATS field (entity-encoded or raw HTML). */
+export function toSafeDesc(raw) {
+  let s = String(raw || "");
+  if (!s) return "";
+  const enc = (s.match(/&lt;\/?[a-z]/gi) || []).length;
+  const real = (s.match(/<\/?[a-z]/gi) || []).length;
+  if (enc > real) s = decodeEntities(s);
+  return sanitizeJobHtml(s, 12000);
+}

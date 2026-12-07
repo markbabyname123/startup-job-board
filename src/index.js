@@ -24,7 +24,7 @@ import { renderLocationsHub, renderLocationPage, renderLocationRolePage } from "
 import { similarJobs, METROS, BLOG_POSTS, openLandingJobs } from "./filters.js";
 import { hubCandidates, planUnlock, applyRobots, renderStatePage, renderLegalPage, stateCounts, legalJobs, longtailCandidates, renderLongtailPage, longtailLinks, LEVELS } from "./hubs.js";
 import { metroMatches } from "./filters.js";
-import { cleanCompany } from "./jobld.js";
+import { cleanCompany, toSafeDesc } from "./jobld.js";
 import { isInternshipJob, isEntryLevelJob, isRemoteJob, openJobs } from "./filters.js";
 import { handleAlerts, runAlerts, buildAlertFeed, injectHomeLink, enabled as alertsEnabled, ALERT_CRON } from "./alerts.js";
 
@@ -165,20 +165,70 @@ async function writeSitemaps(env, lastmod, companies, catalogJobs, landing, plan
 }
 
 /** Full job records (with descriptions and stated pay) for one company, cached per company. */
-const JOBD_V = 3;
+const JOBD_V = 4;
+const ENRICH_TYPES = new Set(["greenhouse", "ashby", "lever"]);
+function needsEnrich(jobs, info) {
+  if (!info || !ENRICH_TYPES.has(info.type) || !info.token) return false;
+  const open = (jobs || []).filter((j) => j.status === "open");
+  if (!open.length) return false;
+  const missing = open.filter((j) => !j.descHtml || String(j.descHtml).length < 400).length;
+  return missing / open.length > 0.3;
+}
+/** Big boards are parsed in slim mode without descriptions; fetch the official board once and fill them in. */
+async function enrichDescriptions(jobs, info) {
+  let res;
+  try {
+    res = await fetchText(atsUrl(info.type, info.token), { timeoutMs: 20000, maxBytes: 30 * 1024 * 1024 });
+  } catch (e) { return 0; }
+  let data;
+  try { data = JSON.parse(res.text); } catch (e) { return 0; }
+  const by = new Map();
+  const norm = (u) => String(u || "").replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
+  const idOf = (u) => (String(u || "").match(/(?:gh_jid=|\/jobs\/)(\d{5,})/) || [])[1] || "";
+  if (info.type === "greenhouse") {
+    for (const r of data.jobs || []) { const d = r.content || ""; by.set(norm(r.absolute_url), d); if (r.id) by.set("gh:" + r.id, d); }
+  } else if (info.type === "ashby") {
+    for (const r of data.jobs || []) { const d = r.descriptionHtml || r.descriptionPlain || ""; by.set(norm(r.jobUrl), d); by.set(norm(r.applyUrl), d); if (r.id) by.set("ab:" + r.id, d); }
+  } else if (info.type === "lever") {
+    for (const r of Array.isArray(data) ? data : []) {
+      const lists = (r.lists || []).map((l) => `<h3>${String(l.text || "")}</h3><ul>${l.content || ""}</ul>`).join("");
+      const d = (r.description || r.descriptionPlain || "") + lists + (r.additional || "");
+      by.set(norm(r.hostedUrl), d); by.set(norm(r.applyUrl), d);
+    }
+  }
+  let n = 0;
+  for (const j of jobs) {
+    if (j.descHtml && String(j.descHtml).length >= 400) continue;
+    const u = j.applyUrl || j.sourceUrl || "";
+    let d = by.get(norm(u)) || by.get(norm(j.sourceUrl));
+    if (!d && info.type === "greenhouse") d = by.get("gh:" + idOf(u));
+    if (!d && info.type === "ashby") { const m = String(u).match(/([0-9a-f]{8}-[0-9a-f-]{27,})/i); if (m) d = by.get("ab:" + m[1]); }
+    if (d) { const safe = toSafeDesc(d); if (safe.length >= 400) { j.descHtml = safe; n++; } }
+  }
+  return n;
+}
 async function companyDetail(env, cslug, entry) {
   const key = "jobd:" + cslug;
   const lastmod = (entry && entry.lastmod) || "";
   const cached = await kvJsonCached(env, key, null);
-  if (cached && cached.v === JOBD_V && cached.lastmod === lastmod) return cached.jobs || [];
+  if (cached && cached.v === JOBD_V && cached.lastmod === lastmod) {
+    if (cached.need && !cached.tried) {
+      cached.tried = true;
+      cached.enriched = await enrichDescriptions(cached.jobs || [], cached.info);
+      await env.BOARD.put(key, JSON.stringify(cached)).catch(() => {});
+    }
+    return cached.jobs || [];
+  }
   if (!entry || !entry.pack || !String(entry.pack).startsWith("jobs:")) return (cached && cached.jobs) || [];
   const pack = await kvJson(env, entry.pack, null);
   if (!pack) return (cached && cached.jobs) || [];
   const groups = {};
+  const infos = {};
   for (const rec of Object.values(pack.companies || {})) {
     for (const j of rec.jobs || []) {
       const cs = j.companySlug || companySlug(j.company || rec.name);
       (groups[cs] = groups[cs] || []).push(j);
+      if (!infos[cs] && rec.info && rec.info.type) infos[cs] = { type: rec.info.type, token: rec.info.token };
     }
   }
   const index = await kvJsonCached(env, "companyIndex", {});
@@ -186,7 +236,10 @@ async function companyDetail(env, cslug, entry) {
   for (const [cs, arr] of Object.entries(groups)) {
     const e = (index || {})[cs];
     if (cs !== cslug && (!e || e.pack !== entry.pack)) continue;
-    const val = { v: JOBD_V, lastmod: (e && e.lastmod) || "", jobs: arr };
+    const info = infos[cs] || null;
+    const need = needsEnrich(arr, info);
+    const val = { v: JOBD_V, lastmod: (e && e.lastmod) || "", jobs: arr, info, need, tried: false };
+    if (cs === cslug && need) { val.tried = true; val.enriched = await enrichDescriptions(arr, info); }
     if (cs === cslug) memCache.set("jobd:" + cs, { exp: Date.now() + MEM_TTL_MS, val });
     writes.push(["jobd:" + cs, val]);
   }
