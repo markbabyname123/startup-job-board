@@ -249,8 +249,8 @@ export function renderRolePage(dept, jobs, generatedAtEt) {
     jsonLd: breadcrumbLd(trail),
     body: `${crumbsHtml(trail)}<h1>Startup ${htmlEscape(dept.toLowerCase())} jobs in the USA</h1>
       <p class="lede">${open.length} open · ${closed.length} archived. Snapshot ${htmlEscape(generatedAtEt || "")}.</p>
-      ${sectorNote(dept)}
       ${alertCta({ label: dept.toLowerCase(), dept })}
+      ${sectorNote(dept)}
       ${hubFacts(open)}
       ${cityBlock}
       <h2>Open</h2>${open.length ? open.slice(0, 200).map(jobCard).join("") : "<p>No open roles in this category right now.</p>"}

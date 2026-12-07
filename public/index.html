@@ -85,6 +85,9 @@
   .hero h1{font-size:clamp(32px,5vw,52px);line-height:1.02;letter-spacing:-.035em;margin:0;font-weight:800;max-width:760px}
   .hero h1 span{color:var(--accent)}
   .hero p.lede{margin:14px 0 0;font-size:17px;color:var(--muted);max-width:640px;line-height:1.55}
+  .cta-alert{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-top:18px;padding:14px 16px;border:1px solid var(--border);background:var(--accent-soft);border-radius:14px;max-width:760px}
+  .cta-alert strong{display:block;font-size:15.5px}
+  .cta-alert-meta{display:block;margin-top:2px;font-size:13px;color:var(--muted);font-weight:500}
   .hero-stats{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:18px;font-size:13.5px;color:var(--muted);align-items:center}
   .hero-stats strong{color:var(--ink)}
   .sync-pill{display:inline-flex;align-items:center;gap:8px;background:var(--green-bg);border:1px solid var(--green-border);color:var(--green);font-weight:700;font-size:12.5px;padding:6px 10px;border-radius:999px}
@@ -97,7 +100,7 @@
   .field input::placeholder{color:var(--muted-2)}
   .search-btn{border-radius:12px;padding:0 22px;font-size:15px}
   .filter-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
-  .chip-btn{display:inline-flex;align-items:center;gap:7px;background:var(--chip);border:1px solid var(--border-strong);border-radius:999px;padding:0 13px;font-size:13.5px;font-weight:600;color:var(--ink-2);cursor:pointer}
+  .chip-btn{display:inline-flex;align-items:center;gap:7px;background:var(--chip);border:1px solid var(--border-strong);border-radius:999px;padding:0 13px;font-size:13.5px;font-weight:600;color:var(--ink-2);cursor:pointer;text-decoration:none}
   .chip-btn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
   .chip-btn:hover{border-color:var(--ink)}
   .quick-links{margin-left:auto;font-size:12.5px;color:var(--muted);display:flex;gap:12px;align-items:center}
@@ -266,6 +269,13 @@
       <h1><span>Startup jobs USA</span></h1>
       <p class="lede">Official US startup jobs and startup job postings, including remote-US roles. Updated daily from company career pages and public feeds. Every Apply link goes to the original posting.</p>
       <p class="lede"><a href="/blog/startups-that-recently-raised-series-a-funding">Startups that recently raised Series A funding</a>, listed when a source already in our data states the stage.</p>
+      <div class="cta-alert" id="cta-home-alert">
+        <div>
+          <strong>Get new startup jobs by email — free.</strong>
+          <span class="cta-alert-meta">One daily digest on days with new matches. Confirm by email; unsubscribe any time.</span>
+        </div>
+        <a class="btn btn-primary" href="/alerts?src=home">Create a free job alert</a>
+      </div>
       <div class="hero-stats">
         <span><strong id="statJobs">—</strong> open roles</span>
         <span><strong id="statCompanies">—</strong> startups hiring</span>
@@ -292,6 +302,7 @@
           <button class="chip-btn" data-filter="dept" data-value="Product" type="button">Product</button>
           <button class="chip-btn" data-filter="dept" data-value="Design" type="button">Design</button>
           <button class="chip-btn" data-filter="dept" data-value="Sales" type="button">Sales</button>
+          <a class="chip-btn" href="/guides/startup-internships">Internships</a>
           <button class="chip-btn" data-filter="level" data-value="Senior" type="button">Senior+</button>
           <button class="chip-btn" data-filter="salary" data-value="150" type="button">$ Salary $150k+</button>
           <div class="quick-links">
@@ -700,7 +711,7 @@ function clearFilters(){
   state.q=""; state.loc=""; state.filters={}; state.company=""; state.stage=""; state.savedOnly=false; state.visible=12;
   document.getElementById("q").value=""; document.getElementById("loc").value=""; document.getElementById("stageSel").value="";
   document.getElementById("savedToggle").setAttribute("aria-pressed","false");
-  document.querySelectorAll(".chip-btn").forEach(function(b){ b.setAttribute("aria-pressed","false"); });
+  document.querySelectorAll(".chip-btn[data-filter]").forEach(function(b){ b.setAttribute("aria-pressed","false"); });
   renderJobs();
 }
 
@@ -958,7 +969,7 @@ document.getElementById("savedToggle").addEventListener("click", function(){
   if(state.savedOnly && savedCount===0) toast("No saved jobs yet — tap the heart on any role");
 });
 document.getElementById("savedBtnTop").addEventListener("click", function(){ document.getElementById("savedToggle").click(); document.getElementById("jobs").scrollIntoView({behavior:"smooth"}); });
-document.querySelectorAll(".chip-btn").forEach(function(b){
+document.querySelectorAll(".chip-btn[data-filter]").forEach(function(b){
   b.addEventListener("click", function(){
     var k = b.getAttribute("data-filter"), v = b.getAttribute("data-value");
     var on = b.getAttribute("aria-pressed")==="true";

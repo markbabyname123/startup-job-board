@@ -53,8 +53,8 @@ export function renderLocationPage(slug, jobs, generatedAtEt) {
   const body = `${crumbsHtml(trail)}
     <h1>${isRemote ? "Remote startup jobs (USA)" : `Startup jobs in ${htmlEscape(metro.name)}`}</h1>
     <p class="lede">${intro} ${asOf(generatedAtEt)}</p>
-    ${metroNote(metro.slug)}
     ${alertCta({ label: isRemote ? "remote US startup" : metro.name, loc: isRemote ? "" : metro.short || metro.name, remote: isRemote })}
+    ${metroNote(metro.slug)}
     ${hubFacts(matches, { showDepts: true })}
     ${roleBlock}
     <h2>Companies hiring here</h2>

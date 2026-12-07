@@ -248,8 +248,8 @@ export function renderStatePage(slug, jobs, generatedAtEt) {
   const body = `${crumbsHtml(trail)}
     <h1>Startup jobs in ${htmlEscape(st.name)}</h1>
     <p class="lede">${matches.length} open official startup role${matches.length === 1 ? "" : "s"} whose posted location is in ${htmlEscape(st.name)}. ${asOf(generatedAtEt)}</p>
-    ${STATE_NOTES[st.code] ? `<p>${htmlEscape(STATE_NOTES[st.code])}</p>` : ""}
     ${alertCta({ label: st.name, loc: st.name })}
+    ${STATE_NOTES[st.code] ? `<p>${htmlEscape(STATE_NOTES[st.code])}</p>` : ""}
     ${hubFacts(matches, { showDepts: true, showCities: true })}
     ${roleLinks ? `<p class="meta">By role in ${htmlEscape(st.name)}: ${roleLinks}</p>` : ""}
     ${metroBlock}
@@ -279,8 +279,8 @@ export function renderLegalPage(jobs, generatedAtEt) {
   const body = `${crumbsHtml(trail)}
     <h1>Startup legal and compliance jobs in the USA</h1>
     <p class="lede">${matches.length} open legal, counsel, privacy, compliance, and contracts role${matches.length === 1 ? "" : "s"} at US startups. ${asOf(generatedAtEt)}</p>
-    ${sectorNote("Legal")}
     ${alertCta({ label: "legal and compliance", kw: "counsel, legal, compliance, paralegal" })}
+    ${sectorNote("Legal")}
     ${hubFacts(matches, { showCities: true })}
     ${metroLinks ? `<p class="meta">Where they are: ${metroLinks}</p>` : ""}
     <h2>Companies hiring legal talent</h2>
