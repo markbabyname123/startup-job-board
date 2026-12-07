@@ -76,7 +76,7 @@ ${ld}
 </head>
 <body>
 <header><div class="wrap row">
-  <a class="brand" href="/">Start<em>board</em></a>
+  <a class="brand" href="/">Startup Jobs <em>USA</em></a>
   <nav>
     <a href="/">Jobs</a>
     <a href="/companies">Companies</a>
@@ -196,7 +196,7 @@ export function renderCompaniesIndex(groups, generatedAtEt) {
   const companyCount = groups.length;
   const openCount = groups.reduce((n, g) => n + (g.open || 0), 0);
   return layout({
-    title: `Startup Companies Hiring in the USA: ${companyCount} Employers, ${openCount} Open Jobs | Startboard`,
+    title: `Startup Companies Hiring in the USA: ${companyCount} Employers, ${openCount} Open Jobs | Startup Jobs USA`,
     description: `${companyCount} USA startup employers with ${openCount} open roles, plus archived postings, from official hiring boards and attributed public feeds.`,
     path: "/companies",
     robots: thin ? "noindex,follow" : "index,follow",
@@ -231,10 +231,10 @@ export function renderCompanyPage(companyRaw, jobs, generatedAtEt, opts = {}) {
     ${jobs.some((j) => isSeriesA(j.stage)) ? `<p class="meta">A source labels this company Series A. See <a href="/blog/startups-that-recently-raised-series-a-funding">startups that recently raised Series A funding</a>.</p>` : ""}
     <h2>Open jobs at ${htmlEscape(company)}</h2>${n ? open.map(jobCard).join("") : `<p>No open roles right now. <a href="/alerts?kw=${encodeURIComponent(company)}&src=company">Get an email when ${htmlEscape(company)} posts a new job</a>, or browse <a href="/">all open startup jobs</a>.</p>`}
     ${closed.length ? `<h2>Past ${htmlEscape(company)} jobs (no longer accepting applications)</h2>${closed.slice(0, 30).map(jobCard).join("")}${closed.length > 30 ? `<p class="meta">Showing the 30 most recent of ${closed.length} past postings.</p>` : ""}` : ""}
-    <p class="meta">Every listing links to ${htmlEscape(company)}'s official posting. Startboard never takes applications or fees.</p>`;
+    <p class="meta">Every listing links to ${htmlEscape(company)}'s official posting. Startup Jobs USA never takes applications or fees.</p>`;
   const org = { "@context": "https://schema.org", "@type": "Organization", name: company, url: careers };
   return layout({
-    title: n ? `${company} Jobs: ${n} Open Role${n === 1 ? "" : "s"} (Hiring Now) | Startboard` : `${company} Jobs (No Open Roles Right Now) | Startboard`,
+    title: n ? `${company} Jobs: ${n} Open Role${n === 1 ? "" : "s"} (Hiring Now) | Startup Jobs USA` : `${company} Jobs (No Open Roles Right Now) | Startup Jobs USA`,
     description: n
       ? `Jobs at ${company}: ${n} open role${n === 1 ? "" : "s"}${remoteN ? ` (${remoteN} remote)` : ""}${deptLine ? ` in ${Object.keys(depts).slice(0, 3).join(", ").toLowerCase()}` : ""}. Official postings, updated daily. Apply direct.`
       : `${company} has no open USA roles right now. See past postings and set a free alert for new ${company} jobs.`,
@@ -253,7 +253,7 @@ export function renderRolesIndex(counts, generatedAtEt, extra = {}) {
     + `<a class="card" href="/guides/startup-internships"><h3>Internships</h3><div class="meta">${extra.interns != null ? extra.interns + " open" : "Intern and co-op roles"}</div></a>`
     + `<a class="card" href="/guides/startup-jobs-with-no-experience"><h3>Entry-level</h3><div class="meta">${extra.entry != null ? extra.entry + " open" : "Junior and new-grad roles"}</div></a>`;
   return layout({
-    title: "Startup jobs by role in the USA — Startboard",
+    title: "Startup jobs by role in the USA — Startup Jobs USA",
     description: "Browse official USA startup jobs by role, including engineering, product, design, sales, marketing, data, and operations.",
     path: "/roles",
     body: `${crumbsHtml([{name:"Home",path:"/"},{name:"Roles",path:"/roles"}])}<h1>Startup jobs by role</h1><p class="lede">Official USA startup roles grouped by department. Snapshot ${htmlEscape(generatedAtEt || "")}.</p>${alertCta({ label: "startup" })}<div class="grid">${cards}</div><p class="meta">Browse by place: <a href="/locations">US cities and states</a> · <a href="/locations/remote">remote US</a></p>`,
@@ -271,7 +271,7 @@ export function renderRolePage(dept, jobs, generatedAtEt) {
     : "";
   const trail = [{name:"Home",path:"/"},{name:"Roles",path:"/roles"},{name:`${dept} jobs`,path:`/roles/${slug}`}];
   return layout({
-    title: `Startup ${dept.toLowerCase()} jobs in the USA — Startboard`,
+    title: `Startup ${dept.toLowerCase()} jobs in the USA — Startup Jobs USA`,
     description: `Official USA startup ${dept.toLowerCase()} jobs, including remote-US roles and closed postings kept in the archive.`,
     path: `/roles/${slug}`,
     robots: thin ? "noindex,follow" : "index,follow",
@@ -332,8 +332,8 @@ export function renderJobPage(job, allForCompany, related, opts = {}) {
   const sal = plausibleSalary(job);
   const pay = sal ? (job.salText && /\d/.test(job.salText) && /[–-]|to/.test(job.salText) ? job.salText : `$${Math.round(sal.min / 1000)}k–$${Math.round(sal.max / 1000)}k`) : "";
   const title = closed
-    ? `${job.title} at ${company} (No Longer Accepting Applications) | Startboard`
-    : `${job.title} at ${company} — ${loc.split(/[;|]/)[0].trim()}${pay ? " · " + pay : ""} | Startboard`;
+    ? `${job.title} at ${company} (No Longer Accepting Applications) | Startup Jobs USA`
+    : `${job.title} at ${company} — ${loc.split(/[;|]/)[0].trim()}${pay ? " · " + pay : ""} | Startup Jobs USA`;
   const description = closed
     ? `${company} is no longer accepting applications for ${job.title}. See similar open ${job.dept || "startup"} jobs and ${company}'s current openings.`
     : `${company} is hiring a ${job.title} (${loc.split(/[;|]/)[0].trim()}).${pay ? " Pay: " + pay + " (stated)." : ""} Posted ${posted || "recently"}. Apply on the official posting.`;
@@ -346,7 +346,7 @@ export function renderJobPage(job, allForCompany, related, opts = {}) {
   const applyBlock = closed
     ? `<div class="notice" role="status"><strong>No longer accepting applications.</strong> This ${htmlEscape(company)} role left the employer's official hiring feed${job.closedAt ? ` on ${htmlEscape(fmtDate(job.closedAt))}` : ""}. It was first seen ${htmlEscape(fmtDate(job.firstSeen) || "—")} and last seen ${htmlEscape(last || "—")}. Do not apply here; browse the similar open roles below or ${htmlEscape(company)}'s current openings.</div>`
     : `<div class="apply-box"><a class="cta-btn" href="${htmlEscape(applyUrl)}" rel="noopener nofollow" target="_blank">${htmlEscape(applyLabel)}</a>
-       <p class="meta">You apply directly with ${htmlEscape(company)}. Startboard does not collect applications or charge anything.</p></div>`;
+       <p class="meta">You apply directly with ${htmlEscape(company)}. Startup Jobs USA does not collect applications or charge anything.</p></div>`;
 
   const descBlock = closed ? "" : (fullHtml
     ? `<h2>About the role</h2><div class="job-body">${fullHtml}</div>`
@@ -423,7 +423,7 @@ export function renderArchivedJobPage(cslug, jslug, companyName, openForCompany,
     ${picks.length ? `<h2>Open startup jobs</h2>${picks.slice(0, 8).map(refCard).join("")}` : ""}
     <p class="meta"><a href="/">All open startup jobs</a> · <a href="/companies/${encodeURIComponent(cslug)}">${htmlEscape(company)} jobs</a></p>`;
   return layout({
-    title: `${t} at ${company} (No Longer Accepting Applications) | Startboard`,
+    title: `${t} at ${company} (No Longer Accepting Applications) | Startup Jobs USA`,
     description: `${company} is no longer accepting applications for this role. See ${company}'s open jobs and similar startup jobs.`,
     path, robots: "noindex,follow", jsonLd: breadcrumbLd(trail), body,
   });
@@ -431,7 +431,7 @@ export function renderArchivedJobPage(cslug, jslug, companyName, openForCompany,
 
 export function renderSourcesPage() {
   const body = `<h1>Sources and terms</h1>
-    <p class="lede">Startboard only uses official public employer APIs and public feeds whose terms allow reuse with attribution. Every listing links back to the original posting and names its source. USA-only (remote-US counts). No invented roles or salaries.</p>
+    <p class="lede">Startup Jobs USA only uses official public employer APIs and public feeds whose terms allow reuse with attribution. Every listing links back to the original posting and names its source. USA-only (remote-US counts). No invented roles or salaries.</p>
     <h2>Employer hiring boards</h2>
     <p>Public job-board APIs from Greenhouse, Ashby, Lever, Workable, SmartRecruiters, Recruitee, BambooHR, Teamtailor, Breezy, Pinpoint, Rippling, and Gem. Core companies are fetched every refresh cycle. Many more early-stage boards are discovered from official Hacker News “Who is hiring” threads (Algolia API) when comments include those board URLs, then verified against the official ATS API before jobs are stored. Listings always link back to the company’s official posting and name the source. Company size or stage is shown only when a source states it (for example a YC batch mentioned in an HN post).</p>
     <h2>Attributed public feeds</h2>
@@ -446,8 +446,8 @@ export function renderSourcesPage() {
     <h2>Not used</h2>
     <p>LinkedIn, Wellfound, Indeed, Glassdoor, and Crunchbase are not scraped or reused. Arbeitnow is not used (terms appear to restrict public display, and the board is Germany-focused). The YC directory website and api.ycombinator.com are not fetched (the API’s robots.txt disallows all user-agents). Product Hunt is not used (official API requires a key). SEC Form D filings are public, but we do not match company names to EDGAR filings automatically (false positives are too easy, and the lookup would not fit the free-plan request budget). Funding amounts, investors, and raise dates are shown only when a source already in our data states them, with an as-of date. Stage labels such as Seed, Series A, or a YC batch appear only when the source stated them (for example a Hacker News hiring comment).</p>`;
   return layout({
-    title: "Sources and terms — Startboard",
-    description: "Official public APIs and feeds used by Startboard, with attribution rules and sources that are not used.",
+    title: "Sources and terms — Startup Jobs USA",
+    description: "Official public APIs and feeds used by Startup Jobs USA, with attribution rules and sources that are not used.",
     path: "/sources",
     body,
   });

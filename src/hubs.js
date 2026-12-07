@@ -262,7 +262,7 @@ export function renderStatePage(slug, jobs, generatedAtEt) {
     ${matches.length ? matches.slice(0, 100).map(jobCard).join("") + (matches.length > 100 ? `<p class="meta">Showing 100 of ${matches.length}.</p>` : "") : `<div class="notice">No open roles currently list ${htmlEscape(st.name)}. Browse <a href="/locations">all locations</a> or <a href="/locations/remote">remote US jobs</a>.</div>`}
     <p class="meta">How we match: a role counts for ${htmlEscape(st.name)} when its official location names a city in the state, the state, or its postal code. Multi-site postings can count for several states. Remote-only roles are on the <a href="/locations/remote">remote page</a>. Apply links go to the employer's official posting.</p>`;
   return layout({
-    title: `Startup Jobs in ${st.name}: ${matches.length} Open Roles | Startboard`,
+    title: `Startup Jobs in ${st.name}: ${matches.length} Open Roles | Startup Jobs USA`,
     description: `${matches.length} open startup jobs in ${st.name} from official company hiring boards, by city and role, updated daily. Free email alerts.`,
     path: `/locations/${st.slug}`,
     robots: thin ? "noindex,follow" : "index,follow",
@@ -292,7 +292,7 @@ export function renderLegalPage(jobs, generatedAtEt) {
     ${matches.length ? matches.slice(0, 150).map(jobCard).join("") : `<div class="notice">No legal or compliance titles are open in this snapshot. Browse <a href="/roles/operations">operations jobs</a>.</div>`}
     <p class="meta">How we match: the official job title includes words like counsel, legal, attorney, paralegal, privacy, compliance, regulatory, or contracts. This is general job information, not legal advice.</p>`;
   return layout({
-    title: `Startup Legal & Compliance Jobs: ${matches.length} Open Roles (USA) | Startboard`,
+    title: `Startup Legal & Compliance Jobs: ${matches.length} Open Roles (USA) | Startup Jobs USA`,
     description: `${matches.length} open legal, counsel, privacy, and compliance jobs at US startups, from official company hiring boards. Updated daily, free alerts.`,
     path: "/roles/legal",
     robots: matches.length < HUB_MIN_OPEN || companies.length < HUB_MIN_COMPANIES ? "noindex,follow" : "index,follow",
@@ -472,8 +472,8 @@ export function renderLongtailPage(path, jobs, generatedAtEt) {
     <p class="meta">How we match: level comes from the official job title or the employer's level tag; location from the posting. Apply links go to the employer's official posting.</p>`;
   const titleRole = dept ? dept : "Startup";
   const title = isRemote
-    ? `Remote ${L.name} ${titleRole} Jobs (USA): ${n} Open Roles | Startboard`
-    : `${L.name} ${titleRole} Jobs ${metro ? "in " + metro.name : "at US Startups"}: ${n} Open Roles | Startboard`;
+    ? `Remote ${L.name} ${titleRole} Jobs (USA): ${n} Open Roles | Startup Jobs USA`
+    : `${L.name} ${titleRole} Jobs ${metro ? "in " + metro.name : "at US Startups"}: ${n} Open Roles | Startup Jobs USA`;
   return layout({
     title,
     description: `${n} open ${L.lower} ${role} jobs ${place} at ${companies.length} startups. Official postings, stated salary ranges, updated daily. Free email alerts.`,

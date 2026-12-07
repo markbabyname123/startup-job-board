@@ -49,7 +49,7 @@ def get_ts():
 
 _ipn = [0]
 def subscribe(email, ts, **kw):
-    d = {"email": email, "ts": ts, "consent": "1", "website": ""}; d.update(kw)
+    d = {"email": email, "ts": ts, "website": ""}; d.update(kw)
     _ipn[0] += 1  # distinct client IP per call so the per-IP limiter does not interfere with functional tests
     hdr = {"origin": BASE}
     if not REMOTE: hdr["cf-connecting-ip"] = "203.0.113.%d" % _ipn[0]  # (Cloudflare's edge rejects spoofed client-IP headers)

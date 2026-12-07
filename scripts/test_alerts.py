@@ -5,8 +5,8 @@ from alerts_testlib import *
 print("== 1. form page")
 s, b, ts = get_ts()
 check("GET /alerts 200", s == 200)
-check("form has email, keywords, category, seniority, workplace, location, honeypot, consent",
-      all(x in b for x in ['name="email"', 'name="keywords"', 'name="depts"', 'name="levels"', 'name="workplace"', 'name="locations"', 'name="website"', 'name="consent"']))
+check("form has email, keywords, category, seniority, workplace, location, honeypot; no consent checkbox",
+      all(x in b for x in ['name="email"', 'name="keywords"', 'name="depts"', 'name="levels"', 'name="workplace"', 'name="locations"', 'name="website"']) and 'name="consent"' not in b and "You'll get new startup job emails. Unsubscribe anytime." in b)
 check("privacy note + address placeholder shown", "USA only" in b and "MAILING ADDRESS PLACEHOLDER" in b)
 check("noindex not set on form (indexable), no store cache", "no-store" in req("GET", "/alerts")[2].get("cache-control", ""))
 
@@ -24,7 +24,7 @@ check("forged timestamp rejected", s == 400, s)
 s, b, _ = req("POST", "/api/alerts/subscribe", data={"email": "x@example.com", "ts": ts, "consent": "1"}, headers={"origin": "https://evil.example"})
 check("cross-origin POST blocked (403)", s == 403, s)
 s, b, _ = subscribe("noconsent@example.com", ts, consent="")
-check("missing consent rejected", s == 400 and sub("noconsent@example.com") is None, s)
+check("signup works with no consent field", s == 200 and sub("noconsent@example.com") and sub("noconsent@example.com")["status"] == "pending" and sub("noconsent@example.com").get("consent_kind") == "implied_submit", (s, sub("noconsent@example.com")))
 
 print("== 3. signup + double opt-in")
 email = "tester+one@example.com"
@@ -52,7 +52,7 @@ s, b, ts2 = get_ts(); time.sleep(3)
 s, b, _ = subscribe(email, ts2)
 check("re-signup of active address gets same generic page", s == 200 and "Check your email" in b)
 em2 = emails("to_addr='%s'" % email)
-check("active address gets manage email, not a second confirmation", len(em2) == 2 and "Your Startboard job alert" in em2[1]["subject"], [e["subject"] for e in em2])
+check("active address gets manage email, not a second confirmation", len(em2) == 2 and "Your Startup Jobs USA job alert" in em2[1]["subject"], [e["subject"] for e in em2])
 check("row still active", sub(email)["status"] == "active")
 
 print("== 5. matching on real current jobs")
@@ -66,7 +66,7 @@ expected = [j for j in feed if j["dept"] == "Engineering" and j["level"] in ("Se
 n = int(re.match(r"(\d+) new", dig[0]["subject"]).group(1))
 check("digest job count equals independently computed matches (%d)" % len(expected), n == len(expected), (n, len(expected)))
 urls = re.findall(r"https://startupjobsusa.com/jobs/[^\s]+", dig[0]["text_body"])
-check("digest links to Startboard job pages, max 20 listed", 0 < len(urls) <= 20)
+check("digest links to job pages, max 20 listed", 0 < len(urls) <= 20)
 bymap = {"%s/%s" % (j["companySlug"], j["slug"]): j for j in feed}
 urls_ok = all(u.split("/jobs/")[1] in {"%s/%s" % (urllib.parse.quote(j["companySlug"]), urllib.parse.quote(j["slug"])) for j in expected} for u in urls)
 check("every listed job url is one of the independently computed matches", urls_ok)

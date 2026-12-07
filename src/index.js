@@ -451,7 +451,7 @@ async function writeHttpIndexes(env, snap, companyList, allForSitemap, opts = {}
   }
 }
 
-const PAGE_RENDER_VERSION = "2026-12-07-jobpages-b";
+const PAGE_RENDER_VERSION = "2026-12-07-brand-alerts";
 const RAW_TTL_S = 8 * 3600;
 const PARSE_ACC_CAP = 220;
 const PARSE_MAX_TICKS = 60;
@@ -1176,7 +1176,7 @@ async function jobsFromShard(env, cslug) {
 }
 
 function layout404() {
-  return `<!doctype html><html lang="en-US"><head><meta charset="utf-8"><title>Not found — Startboard</title><meta name="robots" content="noindex"></head><body><p>That job or page is not in the archive. <a href="/">Back to Startboard</a>.</p></body></html>`;
+  return `<!doctype html><html lang="en-US"><head><meta charset="utf-8"><title>Not found — Startup Jobs USA</title><meta name="robots" content="noindex"></head><body><p>That job or page is not in the archive. <a href="/">Back to Startup Jobs USA</a>.</p></body></html>`;
 }
 
 export default {

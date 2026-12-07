@@ -1,4 +1,4 @@
-// Startboard email job alerts: signup (double opt-in), manage/unsubscribe, matching, daily digest.
+// Startup Jobs USA email job alerts: signup (double opt-in), manage/unsubscribe, matching, daily digest.
 // Backed by Cloudflare D1 (binding DB). Job data comes from the KV key "alertfeed", which the
 // existing refresh pipeline rebuilds every time it rebuilds the snapshot (see rebuildSnapshot).
 import { SITE, htmlEscape as esc } from "./board.js";
@@ -166,18 +166,18 @@ function footerText(env, token) {
   return [
     "",
     "--",
-    "You get this because you signed up for Startboard job alerts at startupjobsusa.com (USA only).",
+    "You get this because you signed up for Startup Jobs USA job alerts at startupjobsusa.com (USA only).",
     "Your email is used only for these alerts and is never shared.",
     "Unsubscribe in one click: " + unsubUrl(token),
     "Change your alert: " + manageUrl(token),
-    "Startboard, " + postalAddress(env),
+    "Startup Jobs USA, " + postalAddress(env),
   ].join("\n");
 }
 function footerHtml(env, token) {
   return `<hr style="border:none;border-top:1px solid #e6e8ec;margin:24px 0">
-<p style="font-size:12px;color:#667085;line-height:1.6;margin:0">You get this because you signed up for Startboard job alerts at startupjobsusa.com (USA only). Your email is used only for these alerts and is never shared.<br>
+<p style="font-size:12px;color:#667085;line-height:1.6;margin:0">You get this because you signed up for Startup Jobs USA job alerts at startupjobsusa.com (USA only). Your email is used only for these alerts and is never shared.<br>
 <a href="${esc(unsubUrl(token))}">Unsubscribe in one click</a> &middot; <a href="${esc(manageUrl(token))}">Change your alert</a><br>
-Startboard, ${esc(postalAddress(env))}</p>`;
+Startup Jobs USA, ${esc(postalAddress(env))}</p>`;
 }
 function unsubHeaders(token) {
   return { "List-Unsubscribe": `<${unsubUrl(token)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
@@ -185,18 +185,18 @@ function unsubHeaders(token) {
 
 export function renderConfirmEmail(env, confirmToken, manageToken) {
   const link = `${SITE}/alerts/confirm?t=${encodeURIComponent(confirmToken)}`;
-  const text = `Confirm your Startboard job alert\n\nSomeone (hopefully you) asked for email alerts about new startup jobs on Startboard. Confirm by opening this link:\n${link}\n\nIf you did not ask for this, ignore this email. You will not get any alerts and we will delete the request in ${PENDING_TTL_DAYS} days.\n\nStartboard, ${postalAddress(env)}\nNot interested? ${unsubUrl(manageToken)}`;
+  const text = `Confirm your Startup Jobs USA job alert\n\nSomeone (hopefully you) asked for email alerts about new startup jobs on Startup Jobs USA. Confirm by opening this link:\n${link}\n\nIf you did not ask for this, ignore this email. You will not get any alerts and we will delete the request in ${PENDING_TTL_DAYS} days.\n\nStartup Jobs USA, ${postalAddress(env)}\nNot interested? ${unsubUrl(manageToken)}`;
   const html = `<div style="font-family:system-ui,sans-serif;max-width:560px;color:#0b1220"><h2 style="margin:0 0 12px">Confirm your job alert</h2>
-<p>Someone (hopefully you) asked for email alerts about new startup jobs on Startboard.</p>
+<p>Someone (hopefully you) asked for email alerts about new startup jobs on Startup Jobs USA.</p>
 <p><a href="${esc(link)}" style="display:inline-block;background:#1d4ed8;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600">Confirm my alert</a></p>
 <p style="font-size:13px;color:#667085">If you did not ask for this, ignore this email. You will not get any alerts and the request is deleted in ${PENDING_TTL_DAYS} days.</p>
-<p style="font-size:12px;color:#667085">Startboard, ${esc(postalAddress(env))}<br><a href="${esc(unsubUrl(manageToken))}">Not interested</a></p></div>`;
-  return { subject: "Confirm your Startboard job alert", text, html, headers: unsubHeaders(manageToken) };
+<p style="font-size:12px;color:#667085">Startup Jobs USA, ${esc(postalAddress(env))}<br><a href="${esc(unsubUrl(manageToken))}">Not interested</a></p></div>`;
+  return { subject: "Confirm your Startup Jobs USA job alert", text, html, headers: unsubHeaders(manageToken) };
 }
 export function renderManageEmail(env, manageToken) {
-  const text = `You already have a Startboard job alert for this address.\n\nChange or stop it here: ${manageUrl(manageToken)}\nUnsubscribe in one click: ${unsubUrl(manageToken)}\n\nStartboard, ${postalAddress(env)}`;
-  const html = `<div style="font-family:system-ui,sans-serif;max-width:560px;color:#0b1220"><p>You already have a Startboard job alert for this address.</p><p><a href="${esc(manageUrl(manageToken))}">Change or stop your alert</a> &middot; <a href="${esc(unsubUrl(manageToken))}">Unsubscribe in one click</a></p><p style="font-size:12px;color:#667085">Startboard, ${esc(postalAddress(env))}</p></div>`;
-  return { subject: "Your Startboard job alert", text, html, headers: unsubHeaders(manageToken) };
+  const text = `You already have a Startup Jobs USA job alert for this address.\n\nChange or stop it here: ${manageUrl(manageToken)}\nUnsubscribe in one click: ${unsubUrl(manageToken)}\n\nStartup Jobs USA, ${postalAddress(env)}`;
+  const html = `<div style="font-family:system-ui,sans-serif;max-width:560px;color:#0b1220"><p>You already have a Startup Jobs USA job alert for this address.</p><p><a href="${esc(manageUrl(manageToken))}">Change or stop your alert</a> &middot; <a href="${esc(unsubUrl(manageToken))}">Unsubscribe in one click</a></p><p style="font-size:12px;color:#667085">Startup Jobs USA, ${esc(postalAddress(env))}</p></div>`;
+  return { subject: "Your Startup Jobs USA job alert", text, html, headers: unsubHeaders(manageToken) };
 }
 function describeCriteria(c) {
   const parts = [];
@@ -213,7 +213,7 @@ export function renderDigest(env, manageToken, criteria, matches) {
   const shown = matches.slice(0, DIGEST_MAX_JOBS);
   const more = matches.length - shown.length;
   const n = matches.length;
-  const subject = `${n} new startup job${n === 1 ? "" : "s"} on Startboard`;
+  const subject = `${n} new startup job${n === 1 ? "" : "s"} on Startup Jobs USA`;
   const meta = (j) => [j.location, j.workplace, j.level, j.salText ? j.salText + " (stated)" : ""].filter(Boolean).join(" | ");
   const text = [
     `${n} new job${n === 1 ? "" : "s"} matching your alert (${describeCriteria(criteria)}):`,
@@ -226,7 +226,7 @@ export function renderDigest(env, manageToken, criteria, matches) {
 <h2 style="margin:0 0 6px">${n} new job${n === 1 ? "" : "s"} for you</h2>
 <p style="color:#667085;font-size:13px;margin:0 0 16px">Your alert: ${esc(describeCriteria(criteria))}</p>
 ${shown.map((j) => `<div style="border:1px solid #e6e8ec;border-radius:10px;padding:12px 14px;margin:0 0 10px"><a href="${esc(jobUrl(j))}" style="font-weight:700;font-size:16px;color:#1d4ed8;text-decoration:none">${esc(j.title)}</a><div style="font-size:14px;margin-top:2px">${esc(j.company)}</div><div style="font-size:13px;color:#667085;margin-top:2px">${esc(meta(j))}</div></div>`).join("")}
-${more > 0 ? `<p><a href="${esc(SITE + "/")}">See ${more} more on Startboard</a></p>` : ""}
+${more > 0 ? `<p><a href="${esc(SITE + "/")}">See ${more} more on Startup Jobs USA</a></p>` : ""}
 ${footerHtml(env, manageToken)}</div>`;
   return { subject, text, html, headers: unsubHeaders(manageToken) };
 }
@@ -265,8 +265,9 @@ function formBody(env, { mode, v, token, ts, error, notice }) {
 ${error ? `<div class="err" role="alert">${esc(error)}</div>` : ""}${notice ? `<div class="ok">${esc(notice)}</div>` : ""}
 <form method="post" action="${manage ? "/api/alerts/update" : "/api/alerts/subscribe"}" autocomplete="on">
 ${manage ? `<input type="hidden" name="t" value="${esc(token)}">` : `<label class="f" for="email" style="margin-top:8px">Email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="${esc(c.email || "")}" placeholder="you@example.com">`}
-${manage ? "" : `<input type="hidden" name="ts" value="${esc(ts)}"><div class="opts" style="margin-top:14px"><label><input type="checkbox" name="consent" value="1" required> I want to receive Startboard job alert emails at this address.</label></div>`}
+${manage ? "" : `<input type="hidden" name="ts" value="${esc(ts)}">`}
 ${submitBtn}
+${manage ? "" : `<p class="hint" style="margin:8px 0 0">You'll get new startup job emails. Unsubscribe anytime.</p>`}
 <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 <div class="filters">
 <p class="hint" style="margin:0 0 4px">Optional: narrow what you get. Leave these blank to get all new jobs. Free daily digest, only on days with new matches.</p>
@@ -279,15 +280,16 @@ ${submitBtn}
 <input id="locations" name="locations" type="text" maxlength="200" value="${esc((c.locations || []).join(", "))}" placeholder="Austin, CA, New York">
 <div class="opts" style="margin-top:8px"><label><input type="checkbox" name="include_remote" value="1"${c.include_remote ? " checked" : ""}> Also include remote jobs</label></div>
 ${submitBtn}
+${manage ? "" : `<p class="hint" style="margin:8px 0 0">You'll get new startup job emails. Unsubscribe anytime.</p>`}
 </div>
 </form>
 ${manage ? `<form method="post" action="/api/alerts/unsubscribe" style="display:inline"><input type="hidden" name="t" value="${esc(token)}"><button class="ghost" type="submit">Unsubscribe</button></form>
-<form method="post" action="/api/alerts/delete" style="display:inline" onsubmit="return confirm('Delete your alert and your email address from Startboard?')"><input type="hidden" name="t" value="${esc(token)}"><button class="danger" type="submit">Delete my data</button></form>` : ""}
+<form method="post" action="/api/alerts/delete" style="display:inline" onsubmit="return confirm('Delete your alert and your email address from Startup Jobs USA?')"><input type="hidden" name="t" value="${esc(token)}"><button class="danger" type="submit">Delete my data</button></form>` : ""}
 <h2>Privacy</h2><p class="hint">USA only. We use your email address only to send you the job alerts you asked for and to confirm or manage them. We never sell or share it. Every email has a one-click unsubscribe link, and you can delete your data any time from the manage page. We keep an unsubscribed address on a suppression list (nothing else) so we do not email it again, unless you delete it.</p>
-<p class="hint">Startboard, ${esc(pa)}</p></div>`;
+<p class="hint">Startup Jobs USA, ${esc(pa)}</p></div>`;
 }
 function simplePage(title, msg, path, status = 200, extra = "") {
-  return htmlResp(page({ title: title + " — Startboard", path, body: `<div class="af prose"><h1>${esc(title)}</h1><p class="lede">${msg}</p>${extra}<p><a href="/">Back to Startboard</a></p></div>` }), status, NOINDEX);
+  return htmlResp(page({ title: title + " — Startup Jobs USA", path, body: `<div class="af prose"><h1>${esc(title)}</h1><p class="lede">${msg}</p>${extra}<p><a href="/">Back to Startup Jobs USA</a></p></div>` }), status, NOINDEX);
 }
 
 // ---------------------------------------------------------------- request handling
@@ -358,7 +360,7 @@ async function handleSubscribe(request, env) {
   if (!sameOrigin(request)) return simplePage("Request blocked", "That request did not come from this site.", "/alerts", 403);
   const f = await readForm(request);
   if (!f) return simplePage("Something went wrong", "We could not read that form. Please <a href=\"/alerts\">try again</a>.", "/alerts", 400);
-  const showForm = async (error, status = 400) => htmlResp(page({ title: "Job alerts — Startboard", path: "/alerts", body: formBody(env, { mode: "subscribe", v: { ...parseCriteria(f), email: String(f.email || "").slice(0, 254) }, ts: await makeTs(env), error }) }), status, NOINDEX);
+  const showForm = async (error, status = 400) => htmlResp(page({ title: "Job alerts — Startup Jobs USA", path: "/alerts", body: formBody(env, { mode: "subscribe", v: { ...parseCriteria(f), email: String(f.email || "").slice(0, 254) }, ts: await makeTs(env), error }) }), status, NOINDEX);
   const generic = () => new Response(null, { status: 303, headers: { location: "/alerts/sent", "cache-control": "no-store" } });
 
   // Bot defenses: per-IP rate limit first, then honeypot and minimum fill time (silent for bots).
@@ -376,8 +378,11 @@ async function handleSubscribe(request, env) {
 
   const email = normEmail(f.email);
   if (!email) return await showForm("Please enter a valid email address.");
-  if (!(f.consent === "1" || f.consent === "on" || f.consent === true)) return await showForm("Please tick the box to confirm you want these emails.");
   if (!canSendReal(env)) return simplePage("Alerts are not open yet", "Job alerts are not available at the moment. Please check back soon.", "/alerts", 503);
+  // Consent is implied by submitting the form (email + Create my alert). Record it.
+  const consentAt = nowIso();
+  const consentKind = "implied_submit";
+  await ensureConsentCols(env);
 
   const dayKey = new Date().toISOString().slice(0, 10);
   const emailKey = (await sha256hex(salt + "|em|" + email)).slice(0, 24);
@@ -399,12 +404,12 @@ async function handleSubscribe(request, env) {
     let id;
     const vals = [JSON.stringify(c.keywords), JSON.stringify(c.depts), JSON.stringify(c.levels), c.workplace, JSON.stringify(c.locations), c.include_remote];
     if (existing) {
-      await env.DB.prepare("UPDATE subscribers SET status='pending', keywords=?, depts=?, levels=?, workplace=?, locations=?, include_remote=?, confirm_hash=?, created_at=?, confirmed_at=NULL, unsub_at=NULL, last_feed_at=NULL, last_sent_at=NULL, last_sent_day=NULL, err_count=0 WHERE id=?")
-        .bind(...vals, confirmHash, nowIso(), existing.id).run();
+      await env.DB.prepare("UPDATE subscribers SET status='pending', keywords=?, depts=?, levels=?, workplace=?, locations=?, include_remote=?, confirm_hash=?, created_at=?, confirmed_at=NULL, unsub_at=NULL, last_feed_at=NULL, last_sent_at=NULL, last_sent_day=NULL, err_count=0, consent_at=?, consent_kind=? WHERE id=?")
+        .bind(...vals, confirmHash, nowIso(), consentAt, consentKind, existing.id).run();
       id = existing.id;
     } else {
-      const r = await env.DB.prepare("INSERT INTO subscribers (email,status,keywords,depts,levels,workplace,locations,include_remote,confirm_hash,created_at) VALUES (?,'pending',?,?,?,?,?,?,?,?)")
-        .bind(email, ...vals, confirmHash, nowIso()).run();
+      const r = await env.DB.prepare("INSERT INTO subscribers (email,status,keywords,depts,levels,workplace,locations,include_remote,confirm_hash,created_at,consent_at,consent_kind) VALUES (?,'pending',?,?,?,?,?,?,?,?,?,?)")
+        .bind(email, ...vals, confirmHash, nowIso(), consentAt, consentKind).run();
       id = r.meta.last_row_id;
     }
     msg = renderConfirmEmail(env, confirmTok, await manageToken(env, id));
@@ -422,7 +427,7 @@ async function handleConfirm(request, env) {
   if (s.status === "pending") {
     await env.DB.prepare("UPDATE subscribers SET status='active', confirmed_at=? WHERE id=? AND status='pending'").bind(nowIso(), s.id).run();
   }
-  return simplePage("You are subscribed", "Your Startboard job alert is on. You will get a daily digest on days when new jobs match. Every email has a one-click unsubscribe link.", "/alerts/confirm");
+  return simplePage("You are subscribed", "Your Startup Jobs USA job alert is on. You will get a daily digest on days when new jobs match. Every email has a one-click unsubscribe link.", "/alerts/confirm");
 }
 
 async function unsubscribe(env, s) {
@@ -451,9 +456,9 @@ async function handleUnsubscribe(request, env) {
 async function handleManage(request, env) {
   const t = new URL(request.url).searchParams.get("t") || "";
   const s = await subByManage(env, t);
-  if (!s) return simplePage("Link not valid", "This link is not valid. Use the link in your latest Startboard email, or <a href=\"/alerts\">create a new alert</a>.", "/alerts/manage", 404);
+  if (!s) return simplePage("Link not valid", "This link is not valid. Use the link in your latest Startup Jobs USA email, or <a href=\"/alerts\">create a new alert</a>.", "/alerts/manage", 404);
   if (s.status !== "active") return simplePage("No active alert", "This address has no active alert. You can <a href=\"/alerts\">create a new one</a>.", "/alerts/manage", 200);
-  return htmlResp(page({ title: "Manage job alert — Startboard", path: "/alerts/manage", body: formBody(env, { mode: "manage", v: rowCriteria(s), token: t }) }), 200, NOINDEX);
+  return htmlResp(page({ title: "Manage job alert — Startup Jobs USA", path: "/alerts/manage", body: formBody(env, { mode: "manage", v: rowCriteria(s), token: t }) }), 200, NOINDEX);
 }
 
 async function handleUpdate(request, env) {
@@ -469,7 +474,7 @@ async function handleUpdate(request, env) {
   const c = parseCriteria(f);
   await env.DB.prepare("UPDATE subscribers SET keywords=?, depts=?, levels=?, workplace=?, locations=?, include_remote=?, last_feed_at=NULL WHERE id=?")
     .bind(JSON.stringify(c.keywords), JSON.stringify(c.depts), JSON.stringify(c.levels), c.workplace, JSON.stringify(c.locations), c.include_remote, s.id).run();
-  return htmlResp(page({ title: "Manage job alert — Startboard", path: "/alerts/manage", body: formBody(env, { mode: "manage", v: { ...c, email: s.email }, token: t, notice: "Saved. Your next digest will use these settings." }) }), 200, NOINDEX);
+  return htmlResp(page({ title: "Manage job alert — Startup Jobs USA", path: "/alerts/manage", body: formBody(env, { mode: "manage", v: { ...c, email: s.email }, token: t, notice: "Saved. Your next digest will use these settings." }) }), 200, NOINDEX);
 }
 
 async function handleDelete(request, env) {
@@ -478,7 +483,7 @@ async function handleDelete(request, env) {
   const s = await subByManage(env, String((f && f.t) || ""));
   if (!s) return simplePage("Link not valid", "This link is not valid.", "/alerts/manage", 404);
   await env.DB.batch([env.DB.prepare("DELETE FROM sent WHERE sub_id=?").bind(s.id), env.DB.prepare("DELETE FROM subscribers WHERE id=?").bind(s.id)]);
-  return simplePage("Your data is deleted", "Your alert and your email address were deleted from Startboard.", "/alerts/manage");
+  return simplePage("Your data is deleted", "Your alert and your email address were deleted from Startup Jobs USA.", "/alerts/manage");
 }
 
 async function makeTs(env) {
@@ -498,7 +503,14 @@ async function handleForm(request, env) {
     v = { keywords: kws, depts: dept, levels: [], workplace: remote && !locs.length ? "Remote" : "any", locations: locs, include_remote: remote ? 1 : 0 };
     if (v.workplace !== "any" && !WORKPLACES.includes(v.workplace)) v.workplace = "any";
   }
-  return htmlResp(page({ title: "Job alerts by email — Startboard", path: "/alerts", index: true, body: formBody(env, { mode: "subscribe", ts: await makeTs(env), v }) }), 200, { "cache-control": "no-store" });
+  return htmlResp(page({ title: "Job alerts by email — Startup Jobs USA", path: "/alerts", index: true, body: formBody(env, { mode: "subscribe", ts: await makeTs(env), v }) }), 200, { "cache-control": "no-store" });
+}
+
+async function ensureConsentCols(env) {
+  if (ensureConsentCols.done) return;
+  try { await env.DB.prepare("ALTER TABLE subscribers ADD COLUMN consent_at TEXT").run(); } catch (e) { /* already present */ }
+  try { await env.DB.prepare("ALTER TABLE subscribers ADD COLUMN consent_kind TEXT").run(); } catch (e) { /* already present */ }
+  ensureConsentCols.done = true;
 }
 
 export async function handleAlerts(request, env) {
@@ -506,6 +518,7 @@ export async function handleAlerts(request, env) {
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (!(path === "/alerts" || path.startsWith("/alerts/") || path.startsWith("/api/alerts/"))) return null;
   if (!enabled(env)) return null; // falls through to the normal 404 (form is held back)
+  await ensureConsentCols(env);
   const m = request.method;
   try {
     if (m === "GET" || m === "HEAD") {

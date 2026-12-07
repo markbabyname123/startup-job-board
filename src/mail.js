@@ -1,4 +1,4 @@
-// Pluggable email sender for Startboard alerts.
+// Pluggable email sender for Startup Jobs USA alerts.
 // MAIL_MODE: "dryrun" (default, writes would-be emails to the D1 table dry_emails),
 //            "resend" (needs secret RESEND_API_KEY), "brevo" (needs secret BREVO_API_KEY).
 // Interface: sender.sendMany(messages) -> Promise<Array<{ok:boolean, id?:string, error?:string}>>
@@ -13,7 +13,7 @@ export function mailMode(env) {
 }
 
 export function fromAddress(env) {
-  return env.MAIL_FROM || "Startboard Alerts <alerts@startupjobsusa.com>";
+  return env.MAIL_FROM || "Startup Jobs USA Alerts <alerts@startupjobsusa.com>";
 }
 
 function parseFrom(from) {

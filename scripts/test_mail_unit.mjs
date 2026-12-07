@@ -14,7 +14,7 @@ const msgs = [
 let r = await getSender({ MAIL_MODE: "resend", RESEND_API_KEY: "test_key_placeholder" }).sendMany(msgs);
 assert.equal(calls.length, 1); assert.equal(calls[0].url, "https://api.resend.com/emails/batch");
 const body = JSON.parse(calls[0].init.body);
-assert.equal(body.length, 2); assert.equal(body[0].from, "Startboard Alerts <alerts@startupjobsusa.com>"); assert.deepEqual(body[0].to, ["a@example.com"]);
+assert.equal(body.length, 2); assert.equal(body[0].from, "Startup Jobs USA Alerts <alerts@startupjobsusa.com>"); assert.deepEqual(body[0].to, ["a@example.com"]);
 assert.equal(body[0].headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
 assert.deepEqual(r.map((x) => x.ok), [true, true]);
 calls.length = 0;

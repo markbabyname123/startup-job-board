@@ -18,10 +18,10 @@ function listOrNote(jobs, empty, cap = 60) {
 export function renderBlogIndex(generatedAtEt) {
   const cards = BLOG_POSTS.map((p) => `<a class="card" href="/blog/${p.slug}"><h3>${htmlEscape(p.title)}</h3><div class="meta">Published ${htmlEscape(p.date)}</div></a>`).join("");
   return layout({
-    title: "Startup jobs blog — Startboard",
+    title: "Startup jobs blog — Startup Jobs USA",
     description: "Original, USA-focused articles on startup jobs, pay (only when stated), cities, equity, and hiring companies, tied to live official listings.",
     path: "/blog",
-    body: `<h1>Startboard blog</h1>
+    body: `<h1>Startup Jobs USA blog</h1>
       <p class="lede">Short, sourced explainers. When we cite a job count or a salary, it comes from official listings on this board, with an as-of date. We do not invent statistics. ${asOf(generatedAtEt)}</p>
       <div class="grid">${cards}</div>`,
   });
@@ -30,7 +30,7 @@ export function renderBlogIndex(generatedAtEt) {
 function article({ slug, title, description, generatedAtEt, intro, body }) {
   const meta = BLOG_POSTS.find((p) => p.slug === slug);
   return layout({
-    title: `${title} | Startboard`,
+    title: `${title} | Startup Jobs USA`,
     description,
     path: `/blog/${slug}`,
     body: `<p class="meta"><a href="/blog">Blog</a> · ${htmlEscape((meta && meta.date) || "")} · ${asOf(generatedAtEt)}</p>
@@ -67,7 +67,7 @@ function bestStartups(open, generatedAtEt) {
     title: "Best Startups to Work for in America",
     description: "A transparent look at US startups that are hiring now, based on official job counts and source-stated stage, not a culture survey.",
     generatedAtEt,
-    intro: `“Best” is a marketing word. We do not have glassdoor-style reviews, and we will not invent them. What we can show, honestly, is which US companies are hiring on Startboard right now, how many official roles they have in this snapshot, and the stage a source stated, if any.`,
+    intro: `“Best” is a marketing word. We do not have glassdoor-style reviews, and we will not invent them. What we can show, honestly, is which US companies are hiring on Startup Jobs USA right now, how many official roles they have in this snapshot, and the stage a source stated, if any.`,
     body: `<p>This board lists ${open.length} open USA roles at ${companies.length} companies in the current snapshot. The companies below are ordered by the number of official open roles we currently carry, which is a hiring signal, not a rating of benefits, managers, or culture.</p>
       <p>If a stage appears, it was stated by a source already in our data (often a Hacker News Who is hiring comment). If no stage is shown, we do not have a sourced label.</p>
       <h2>Companies hiring now, by official open roles</h2>
@@ -102,7 +102,7 @@ function findEarly(open, generatedAtEt) {
     generatedAtEt,
     intro: `The earliest listings usually appear on a company’s own careers page or applicant-tracking system, not on a big job board. You do not need insider access to use those official pages.`,
     body: `<h2>Watch official career pages and ATS boards</h2>
-      <p>Most of the companies on Startboard publish jobs on Greenhouse, Ashby, Lever, or a similar public board. Those feeds are the same source we refresh throughout the day. Bookmark the careers page of companies you care about, and use this site’s <a href="/companies">company directory</a> and <a href="/">${open.length} current official openings</a> as a starting index, not as a replacement for the posting itself.</p>
+      <p>Most of the companies on Startup Jobs USA publish jobs on Greenhouse, Ashby, Lever, or a similar public board. Those feeds are the same source we refresh throughout the day. Bookmark the careers page of companies you care about, and use this site’s <a href="/companies">company directory</a> and <a href="/">${open.length} current official openings</a> as a starting index, not as a replacement for the posting itself.</p>
       <h2>Use public hiring threads</h2>
       <p>Hacker News runs a monthly “Who is hiring?” thread. Comments sometimes include a company name, a stage or YC batch, and a link to an official board. We only keep a role after that board returns real USA jobs. You can also read the thread yourself and follow the original links.</p>
       <h2>Be early in the process, not early with a weak application</h2>
@@ -115,7 +115,7 @@ function findEarly(open, generatedAtEt) {
         <li><a href="/blog/where-to-find-remote-ai-jobs">Remote AI roles</a></li>
       </ul>
       <p>Avoid unofficial “stealth hiring” lists that never link to a real posting. If you cannot open the official role, treat the rumor as unverified.</p>
-      ${moreLinks([{href:"/sources",label:"How Startboard sources jobs"},{href:"/blog/how-to-negotiate-startup-job-offers",label:"Negotiating offers"}])}`,
+      ${moreLinks([{href:"/sources",label:"How Startup Jobs USA sources jobs"},{href:"/blog/how-to-negotiate-startup-job-offers",label:"Negotiating offers"}])}`,
   });
 }
 
@@ -173,9 +173,9 @@ function cities(open, generatedAtEt) {
   return article({
     slug: "best-cities-for-startup-jobs-in-america",
     title: "Best Cities for Startup Jobs in America",
-    description: "US metros ranked by official startup job counts on Startboard, plus remote-US roles. Counts are from our live snapshot, not a quality-of-life survey.",
+    description: "US metros ranked by official startup job counts on Startup Jobs USA, plus remote-US roles. Counts are from our live snapshot, not a quality-of-life survey.",
     generatedAtEt,
-    intro: `The ranking below is not a “best places to live” list. It is a count of official USA startup roles on Startboard whose location text matches a metro, plus a separate remote-US count. A job can appear in more than one city if the posting lists several sites.`,
+    intro: `The ranking below is not a “best places to live” list. It is a count of official USA startup roles on Startup Jobs USA whose location text matches a metro, plus a separate remote-US count. A job can appear in more than one city if the posting lists several sites.`,
     body: `${remote ? `<p><a href="/locations/remote">Remote US roles</a> in this snapshot: ${remote.count} openings at ${remote.companies} companies.</p>` : ""}
       ${table}
       <p>Location strings are messy (“New York, NY, or Remote”). We match conservative aliases and leave unmatched text out of a city row rather than guess. See the <a href="/locations">locations hub</a> for live lists in each metro.</p>`,
@@ -203,7 +203,7 @@ function fintech(open, generatedAtEt) {
   return article({
     slug: "best-fintech-startups-to-work-for",
     title: "Best Fintech Startups to Work For",
-    description: "US fintech and payments companies currently hiring on Startboard, based on official jobs and finance signals in the data, not a culture ranking.",
+    description: "US fintech and payments companies currently hiring on Startup Jobs USA, based on official jobs and finance signals in the data, not a culture ranking.",
     generatedAtEt,
     intro: `We are not grading “best places to work.” The companies below are hiring in the current snapshot and either have a known payments or banking board already in our official feeds, or have a finance signal in the official title or snippet.`,
     body: `<p>${companies.length} compan${companies.length===1?"y":"ies"} · ${matches.length} open role${matches.length===1?"":"s"}.</p>
@@ -221,7 +221,7 @@ function seriesA(open, generatedAtEt) {
     title: "Startups That Recently Raised Series A Funding",
     description: "Startups that recently raised Series A funding and are hiring in the US, listed only when a source already in our data states a Series A stage. No invented raise amounts or close dates.",
     generatedAtEt,
-    intro: `This page lists startups that recently raised Series A funding, limited to US companies that are hiring in the current Startboard snapshot and whose source already states a Series A stage. We do not have a reliable close date or amount for these companies, so we do not call a round “this week” or “this month,” and we do not attach a dollar figure.`,
+    intro: `This page lists startups that recently raised Series A funding, limited to US companies that are hiring in the current Startup Jobs USA snapshot and whose source already states a Series A stage. We do not have a reliable close date or amount for these companies, so we do not call a round “this week” or “this month,” and we do not attach a dollar figure.`,
     body: `<p>${companies.length} hiring compan${companies.length===1?"y has":"ies have"} a Series A label in the current snapshot. The usual source is a stage note on a hiring post (for example Hacker News). ${asOf(generatedAtEt)}</p>
       <div class="grid">${companies.slice(0, 60).map(companyCard).join("") || "<p>No Series A labels are present in this snapshot. When a hiring source states Series A, those companies will appear here.</p>"}</div>
       <p>For early-stage hiring more broadly (pre-seed, seed, Series A, YC), see <a href="/funding/newly-funded-hiring">newly funded companies hiring</a>. For why we do not publish a “raised this month” list, see <a href="/funding/raised-this-month">that explanation</a>.</p>`,
@@ -240,7 +240,7 @@ function negotiate(generatedAtEt) {
       <h2>Decide what you are optimizing</h2>
       <p>Some people need a higher base. Some people care more about scope, title, or a longer exercise window. Asking for everything at once without a reason is harder than asking for one or two concrete changes.</p>
       <h2>Use only numbers you can stand behind</h2>
-      <p>If another official written offer is part of your reasoning, say so honestly. Do not invent a competing offer. If a Startboard listing states a salary range, that range came from the source and can be a reference point; most listings still do not state pay. See <a href="/blog/startup-jobs-that-pay-over-150k">roles with stated pay of $150k or more</a> when that data exists.</p>
+      <p>If another official written offer is part of your reasoning, say so honestly. Do not invent a competing offer. If a Startup Jobs USA listing states a salary range, that range came from the source and can be a reference point; most listings still do not state pay. See <a href="/blog/startup-jobs-that-pay-over-150k">roles with stated pay of $150k or more</a> when that data exists.</p>
       <h2>Stay professional and get it in writing</h2>
       <p>A short, polite note that restates the offer, names the change you are asking for, and thanks the recruiter is enough. When they agree, wait for the revised written offer before you resign from another job. This is general information, not legal or financial advice.</p>
       ${moreLinks([{href:"/blog/working-at-a-startup-vs-a-big-corporation",label:"Startup vs. corporation"},{href:"/guides/startup-jobs-with-no-experience",label:"Entry-level jobs"}])}`,
@@ -256,7 +256,7 @@ function remoteAi(open, generatedAtEt) {
     title: "Where to Find Remote AI Jobs",
     description: "Remote US AI and machine-learning jobs from official startup listings, plus how we define an AI signal in the data.",
     generatedAtEt,
-    intro: `Remote AI work shows up first on official careers pages and public ATS boards. The list below is every current Startboard opening that is remote-friendly and that carries an AI or machine-learning signal in the company, title, or official snippet.`,
+    intro: `Remote AI work shows up first on official careers pages and public ATS boards. The list below is every current Startup Jobs USA opening that is remote-friendly and that carries an AI or machine-learning signal in the company, title, or official snippet.`,
     body: `<p>${matches.length} remote role${matches.length===1?"":"s"} at ${companies.length} compan${companies.length===1?"y":"ies"} (including ${eng.length} engineering or data titles).</p>
       <h2>Companies</h2>
       <div class="grid">${companies.slice(0, 40).map(companyCard).join("") || "<p>No remote AI matches in this snapshot.</p>"}</div>

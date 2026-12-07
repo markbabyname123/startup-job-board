@@ -9,7 +9,7 @@ import {
 } from "./filters.js";
 
 export function asOf(generatedAtEt) {
-  return generatedAtEt ? `Figures are from the official Startboard snapshot as of ${htmlEscape(generatedAtEt)} (America/New_York).` : "";
+  return generatedAtEt ? `Figures are from the official Startup Jobs USA snapshot as of ${htmlEscape(generatedAtEt)} (America/New_York).` : "";
 }
 
 export function companyCard(c) {
@@ -34,7 +34,7 @@ export function renderGuidesIndex(generatedAtEt) {
     { path: "/locations", title: "Jobs by US city and remote" },
   ].map((p) => `<a class="card" href="${p.path}"><h3>${htmlEscape(p.title)}</h3></a>`).join("");
   return layout({
-    title: "Startup job guides — Startboard",
+    title: "Startup job guides — Startup Jobs USA",
     description: "Plain-English guides to entry-level startup jobs, equity and stock options, and how to use this USA job board.",
     path: "/guides",
     body: `<h1>Startup job guides</h1>
@@ -51,7 +51,7 @@ export function renderEntryLevelPage(jobs, generatedAtEt) {
     ? ""
     : `<div class="notice"><strong>Few or no entry-level matches in this snapshot.</strong> We only list a role here when the title or official level points to intern, new-grad, junior, associate, apprenticeship, campus, or similar wording. That filter is strict on purpose, so mid-level jobs are not sold as “no experience.” Browse <a href="/">all open jobs</a> or <a href="/roles">jobs by role</a> instead.</div>`;
   const body = `<h1>Startup jobs with no experience</h1>
-    <p class="lede">USA intern, new-grad, junior, and other officially labeled entry-level roles on Startboard. ${asOf(generatedAtEt)}</p>
+    <p class="lede">USA intern, new-grad, junior, and other officially labeled entry-level roles on Startup Jobs USA. ${asOf(generatedAtEt)}</p>
     <p>${matches.length} open role${matches.length===1?"":"s"} at ${companies.length} compan${companies.length===1?"y":"ies"} currently match those title or level keywords.</p>
     <p>A posting can still ask for some coursework, a portfolio, or a prior internship. We do not invent “no experience required” claims. Read the official listing before you apply.</p>
     ${empty}
@@ -61,7 +61,7 @@ export function renderEntryLevelPage(jobs, generatedAtEt) {
     <div class="grid">${companies.slice(0, 48).map(companyCard).join("") || "<p>None in this snapshot.</p>"}</div>
     ${moreLinks([{href:"/guides/startup-equity-and-stock-options",label:"How equity works"},{href:"/blog/how-to-find-startup-jobs-before-everyone-else",label:"How to find jobs early"},{href:"/roles",label:"Browse by role"}])}`;
   return layout({
-    title: "Startup jobs with no experience (USA) — Startboard",
+    title: "Startup jobs with no experience (USA) — Startup Jobs USA",
     description: "Intern, new-grad, junior, and entry-level USA startup jobs, filtered from official postings by title and level keywords.",
     path: "/guides/startup-jobs-with-no-experience",
     robots: matches.length ? "index,follow" : "noindex,follow",
@@ -87,7 +87,7 @@ export function renderInternshipsPage(jobs, generatedAtEt) {
     <div class="grid">${companies.slice(0, 48).map(companyCard).join("") || "<p>None in this snapshot.</p>"}</div>
     ${moreLinks([{href:"/guides/startup-jobs-with-no-experience",label:"Entry-level and junior jobs"},{href:"/locations/remote",label:"Remote US jobs"},{href:"/roles",label:"Browse by role"}])}`;
   return layout({
-    title: "Startup internships in the USA — Startboard",
+    title: "Startup internships in the USA — Startup Jobs USA",
     description: "Official intern, internship, and co-op roles at US startups, including remote-US internships, from employer boards and attributed feeds.",
     path: "/guides/startup-internships",
     robots: matches.length ? "index,follow" : "noindex,follow",
@@ -126,7 +126,7 @@ export function renderEquityGuide(generatedAtEt) {
     </div>
     ${moreLinks([{href:"/blog/do-startup-employees-get-equity",label:"Do employees get equity?"},{href:"/blog/how-to-negotiate-startup-job-offers",label:"Negotiating offers"},{href:"/guides/startup-jobs-with-no-experience",label:"Entry-level jobs"}])}`;
   return layout({
-    title: "How startup equity and stock options work — Startboard",
+    title: "How startup equity and stock options work — Startup Jobs USA",
     description: "A clear US-focused guide to startup options vs RSUs, vesting, cliffs, strike price, 409A, ISO vs NSO, dilution, and questions to ask. Not financial or legal advice.",
     path: "/guides/startup-equity-and-stock-options",
     body,
@@ -146,7 +146,7 @@ export function renderIndustriesHub(jobs, generatedAtEt) {
     <div class="grid">${cards.map((c) => `<a class="card" href="${c.path}"><h3>${htmlEscape(c.title)}</h3><div class="meta">${c.n} current matches</div><p class="meta">${htmlEscape(c.d)}</p></a>`).join("")}</div>
     ${moreLinks([{href:"/locations",label:"Jobs by city"},{href:"/funding",label:"Funding profiles"},{href:"/blog",label:"Blog"}])}`;
   return layout({
-    title: "Industry-specific startup jobs (USA) — Startboard",
+    title: "Industry-specific startup jobs (USA) — Startup Jobs USA",
     description: "Browse AI engineering, remote fintech, sales (with stated pay), and product management jobs at US startups, from official postings.",
     path: "/industries",
     body,
@@ -165,7 +165,7 @@ export function renderAiEngineersPage(jobs, generatedAtEt) {
     ${listOrNote(matches, "No AI-related engineering roles matched in this snapshot.")}
     ${moreLinks([{href:"/blog/where-to-find-remote-ai-jobs",label:"Remote AI jobs"},{href:"/roles/engineering",label:"All engineering jobs"},{href:"/industries",label:"All industries"}])}`;
   return layout({
-    title: "Best AI startups hiring engineers (USA) — Startboard",
+    title: "Best AI startups hiring engineers (USA) — Startup Jobs USA",
     description: "US startups and labs with official engineering openings that show AI or machine-learning signals in our job data.",
     path: "/industries/ai-startups-hiring-engineers",
     robots: matches.length ? "index,follow" : "noindex,follow",
@@ -185,7 +185,7 @@ export function renderRemoteFintechPage(jobs, generatedAtEt) {
     ${listOrNote(matches, "No remote fintech matches in this snapshot. Try all fintech-related companies on the company directory or read the fintech blog guide.")}
     ${moreLinks([{href:"/blog/best-fintech-startups-to-work-for",label:"Fintech companies hiring"},{href:"/locations/remote",label:"All remote jobs"},{href:"/industries",label:"Industries"}])}`;
   return layout({
-    title: "Remote fintech startup jobs (USA) — Startboard",
+    title: "Remote fintech startup jobs (USA) — Startup Jobs USA",
     description: "Remote US fintech and payments startup jobs, pulled from official employer boards and attributed public feeds.",
     path: "/industries/remote-fintech-startup-jobs",
     robots: matches.length ? "index,follow" : "noindex,follow",
@@ -204,7 +204,7 @@ export function renderSalesPayPage(jobs, generatedAtEt) {
       : `<div class="notice"><strong>No sales roles in this snapshot include a stated annual salary.</strong> Most official feeds do not publish pay. We will not estimate it. Browse <a href="/roles/sales">${sales.length} open sales roles</a> without a pay rank, or see <a href="/blog/startup-jobs-that-pay-over-150k">roles in any department with stated pay of $150k or more</a>.</div>`}
     ${moreLinks([{href:"/roles/sales",label:"All sales jobs"},{href:"/blog/highest-paying-startup-engineering-jobs",label:"Engineering pay (stated)"},{href:"/sources",label:"Sources"}])}`;
   return layout({
-    title: "Highest-paying startup sales jobs (stated salaries) — Startboard",
+    title: "Highest-paying startup sales jobs (stated salaries) — Startup Jobs USA",
     description: "US startup sales jobs ranked only when the official source stated an annual salary. If pay is not stated, we say so.",
     path: "/industries/highest-paying-startup-sales-jobs",
     body,
@@ -223,7 +223,7 @@ export function renderPmPage(jobs, generatedAtEt) {
     ${listOrNote(matches, "No product-management titles matched in this snapshot. See all Product department jobs.")}
     ${moreLinks([{href:"/roles/product",label:"All product-department jobs"},{href:"/guides/startup-equity-and-stock-options",label:"Equity guide"},{href:"/industries",label:"Industries"}])}`;
   return layout({
-    title: "Product management careers at startups (USA) — Startboard",
+    title: "Product management careers at startups (USA) — Startup Jobs USA",
     description: "Product manager jobs at US startups, from official employer boards and attributed public feeds.",
     path: "/industries/product-management-careers",
     robots: matches.length ? "index,follow" : "noindex,follow",
@@ -243,7 +243,7 @@ export function renderFundingHub(jobs, generatedAtEt) {
     <div class="grid">${withStage.slice(0, 36).map(companyCard).join("")}</div>
     ${moreLinks([{href:"/blog/startups-that-recently-raised-series-a-funding",label:"Series A (stated)"},{href:"/sources",label:"Sources"}])}`;
   return layout({
-    title: "Startup funding and company profiles — Startboard",
+    title: "Startup funding and company profiles — Startup Jobs USA",
     description: "US startups that are hiring, with funding or stage facts only when an official source in our data states them, including an as-of date.",
     path: "/funding",
     body,
@@ -262,8 +262,8 @@ export function renderRaisedThisMonth(jobs, generatedAtEt) {
     </ul>
     ${moreLinks([{href:"/funding",label:"Funding hub"},{href:"/sources",label:"Sources and terms"}])}`;
   return layout({
-    title: "Startups that raised funding this month — Startboard",
-    description: "Why Startboard does not invent “raised this month” lists, and where to see hiring companies with a source-stated stage instead.",
+    title: "Startups that raised funding this month — Startup Jobs USA",
+    description: "Why Startup Jobs USA does not invent “raised this month” lists, and where to see hiring companies with a source-stated stage instead.",
     path: "/funding/raised-this-month",
     body,
   });
@@ -279,7 +279,7 @@ export function renderNewlyFundedHiring(jobs, generatedAtEt) {
     ${listOrNote(matches.flatMap((c) => c.jobs).slice(0, 80), "No roles to show.")}
     ${moreLinks([{href:"/funding/raised-this-month",label:"Why we do not date raises"},{href:"/funding/emerging-american-startups",label:"Emerging startups"},{href:"/funding",label:"Funding hub"}])}`;
   return layout({
-    title: "Newly funded companies hiring (USA) — Startboard",
+    title: "Newly funded companies hiring (USA) — Startup Jobs USA",
     description: "Hiring US startups whose official sources state an early stage such as seed, Series A, or a YC batch, with an as-of date. No invented raise amounts.",
     path: "/funding/newly-funded-hiring",
     body,
@@ -297,7 +297,7 @@ export function renderMajorVcPage(jobs, generatedAtEt) {
     }).join("") || "<p>No YC batch labels are present in this snapshot.</p>"}</div>
     ${moreLinks([{href:"/funding/emerging-american-startups",label:"Emerging startups"},{href:"/sources",label:"Sources"}])}`;
   return layout({
-    title: "Startups backed by major venture capital firms — Startboard",
+    title: "Startups backed by major venture capital firms — Startup Jobs USA",
     description: "Hiring US startups whose sources state a major backer. Today that list is YC-backed companies with a stated batch label.",
     path: "/funding/backed-by-major-vc",
     body,
@@ -310,12 +310,12 @@ export function renderEmergingPage(jobs, generatedAtEt) {
   const matches = groupCompanies(openJobs(jobs))
     .filter((c) => isEarlyStage(c.stage) && !WELL_KNOWN.has(c.company));
   const body = `<h1>Emerging American startups to watch</h1>
-    <p class="lede">A watch list, not an award. These are US companies currently hiring on Startboard, excluding a short list of very well-known core boards, whose source states an early stage (pre-seed, seed, Series A, or a YC batch). We are not rating culture, growth, or investment quality. ${asOf(generatedAtEt)}</p>
+    <p class="lede">A watch list, not an award. These are US companies currently hiring on Startup Jobs USA, excluding a short list of very well-known core boards, whose source states an early stage (pre-seed, seed, Series A, or a YC batch). We are not rating culture, growth, or investment quality. ${asOf(generatedAtEt)}</p>
     <p>${matches.length} compan${matches.length===1?"y":"ies"}.</p>
     <div class="grid">${matches.slice(0, 80).map(companyCard).join("") || "<p>No early-stage labels in this snapshot.</p>"}</div>
     ${moreLinks([{href:"/funding/newly-funded-hiring",label:"Early-stage hiring"},{href:"/companies",label:"All companies"},{href:"/blog/best-startups-to-work-for-in-america",label:"Startups hiring in America"}])}`;
   return layout({
-    title: "Emerging American startups to watch — Startboard",
+    title: "Emerging American startups to watch — Startup Jobs USA",
     description: "Early-stage US startups currently hiring, shown only with source-stated stage labels and live official jobs. Not a quality ranking.",
     path: "/funding/emerging-american-startups",
     body,

@@ -12,7 +12,7 @@ export function renderLocationsHub(jobs, generatedAtEt) {
   const totalOpen = open.length;
   const cityCount = rows.length;
   return layout({
-    title: `Startup Jobs by US City and Remote: ${totalOpen} Open Roles | Startboard`,
+    title: `Startup Jobs by US City and Remote: ${totalOpen} Open Roles | Startup Jobs USA`,
     description: `${totalOpen} official USA startup jobs grouped by ${cityCount} metro areas and remote-US work, using location text from the original postings.`,
     path: "/locations",
     jsonLd: breadcrumbLd(trail),
@@ -33,11 +33,11 @@ export function renderLocationPage(slug, jobs, generatedAtEt) {
   const companies = groupCompanies(matches);
   const isRemote = metro.slug === "remote";
   const title = isRemote
-    ? "Remote startup jobs in the USA — Startboard"
-    : `Startup jobs in ${metro.name} — Startboard`;
+    ? "Remote startup jobs in the USA — Startup Jobs USA"
+    : `Startup jobs in ${metro.name} — Startup Jobs USA`;
   const description = isRemote
     ? "Remote and remote-US official startup jobs for candidates in the United States, from employer boards and attributed feeds."
-    : `Official USA startup jobs in ${metro.name}, including roles that list this metro among several locations. Live list from Startboard's snapshot.`;
+    : `Official USA startup jobs in ${metro.name}, including roles that list this metro among several locations. Live list from Startup Jobs USA's snapshot.`;
   const intro = isRemote
     ? `These roles are marked remote or have remote in the official location text, and they are already in our USA (or remote-US) set. Confirm work-authorization and time-zone limits on the official posting.`
     : `A role appears here when the official location text mentions ${htmlEscape(metro.name)} or a close alias (for example a nearby city we group with this metro). Postings that also say Remote can show up here and on the remote page.`;
@@ -79,8 +79,8 @@ export function renderLocationRolePage(metroSlug, roleSlug, jobs, generatedAtEt)
   const companies = groupCompanies(matches);
   const isRemote = metro.slug === "remote";
   const title = isRemote
-    ? `Remote startup ${dept.toLowerCase()} jobs in the USA — Startboard`
-    : `Startup ${dept.toLowerCase()} jobs in ${metro.name} — Startboard`;
+    ? `Remote startup ${dept.toLowerCase()} jobs in the USA — Startup Jobs USA`
+    : `Startup ${dept.toLowerCase()} jobs in ${metro.name} — Startup Jobs USA`;
   const description = isRemote
     ? `Remote and remote-US official startup ${dept.toLowerCase()} jobs for candidates in the United States.`
     : `Official USA startup ${dept.toLowerCase()} jobs in ${metro.name}, from employer boards and attributed feeds.`;

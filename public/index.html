@@ -1,22 +1,22 @@
 <!doctype html>
 <html lang="en-US">
 <head>
-<!-- asset-version: 2026-12-03b -->
+<!-- asset-version: 2026-12-07-brand-alerts -->
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<title>Startup Jobs USA: Official US Startup Job Board | Startboard</title>
+<title>Startup Jobs USA: Official US Startup Job Board</title>
 <meta name="description" content="Startup jobs USA and US startup jobs on an official startup job board. Browse startup job postings from company career pages and public feeds, including remote-US roles. Every Apply link goes to the original posting." />
 <link rel="canonical" href="https://startupjobsusa.com/" />
 <meta name="robots" content="index,follow" />
-<meta property="og:title" content="Startup Jobs USA: Official US Startup Job Board | Startboard" />
+<meta property="og:title" content="Startup Jobs USA: Official US Startup Job Board" />
 <meta property="og:description" content="Startup jobs USA and US startup jobs on an official startup job board. Browse startup job postings from company career pages and public feeds, including remote-US roles. Every Apply link goes to the original posting." />
 <meta property="og:url" content="https://startupjobsusa.com/" />
 <meta property="og:type" content="website" />
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
-  {"@type":"WebSite","name":"Startboard","alternateName":["Startup Jobs USA","startupjobsusa.com"],"url":"https://startupjobsusa.com/","description":"Official startup jobs in the USA, including remote-US roles, from company career pages and attributed public feeds."},
-  {"@type":"Organization","name":"Startboard","url":"https://startupjobsusa.com/"}
+  {"@type":"WebSite","name":"Startup Jobs USA","alternateName":["startupjobsusa.com"],"url":"https://startupjobsusa.com/","description":"Official startup jobs in the USA, including remote-US roles, from company career pages and attributed public feeds."},
+  {"@type":"Organization","name":"Startup Jobs USA","url":"https://startupjobsusa.com/"}
 ]}
 </script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d4ed8'/%3E%3Cpath d='M16 6 7 11v10l9 5 9-5V11l-9-5Z' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E" />
@@ -242,9 +242,9 @@
 
 <header class="topbar">
   <div class="topbar-inner">
-    <a class="brand" href="#top" aria-label="Startboard home">
+    <a class="brand" href="#top" aria-label="Startup Jobs USA home">
       <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z" stroke="currentColor" stroke-width="1.8"/><path d="M3 7l9 5 9-5M12 12v10" stroke="currentColor" stroke-width="1.8"/></svg></span>
-      Start<em>board</em>
+      Startup Jobs <em>USA</em>
     </a>
     <nav class="nav-links" aria-label="Primary">
       <a href="#jobs">Browse Jobs</a>
@@ -413,7 +413,7 @@
   <div class="wrap">
     <div class="foot-grid">
       <div class="foot-brand">
-        <a class="brand" href="#top"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z" stroke="currentColor" stroke-width="1.8"/><path d="M3 7l9 5 9-5M12 12v10" stroke="currentColor" stroke-width="1.8"/></svg></span>Start<em>board</em></a>
+        <a class="brand" href="#top"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z" stroke="currentColor" stroke-width="1.8"/><path d="M3 7l9 5 9-5M12 12v10" stroke="currentColor" stroke-width="1.8"/></svg></span>Startup Jobs <em>USA</em></a>
         <p>USA jobs from official startup career pages and public feeds that allow reuse. Updated daily. Every listing links back to the original posting.</p>
         <p class="mono" style="font-size:12px" id="footUpdated">Official snapshot: Dec 1, 2026 · 9:32 AM ET</p>
       </div>
@@ -670,7 +670,7 @@ function openJob(id){
     + '<span class="tag">'+esc(j.location)+'</span>';
   document.getElementById("detailBody").innerHTML =
     '<p>'+esc(j.desc||"See the official posting for the full description and how to apply.")+'</p>'
-    + '<p>Full details are on the official posting. Startboard does not invent job descriptions or salaries.</p>';
+    + '<p>Full details are on the official posting. Startup Jobs USA does not invent job descriptions or salaries.</p>';
   document.getElementById("detailApply").href = applyLink(currentJob);
   document.getElementById("detailFresh").textContent = "Posted "+agoText(j.days).toLowerCase()+(j.source?(" · Source: "+j.source):"");
   document.getElementById("detailSave").textContent = saved[j.id] ? "♥ Saved" : "♥ Save job";
