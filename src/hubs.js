@@ -314,7 +314,7 @@ export function hubCandidates(jobs) {
   const out = [];
   for (const m of METROS) {
     const inM = open.filter((j) => metroMatches(m, j));
-    out.push({ path: `/locations/${m.slug}`, n: inM.length, min: 1, kind: "metro" });
+    out.push({ path: `/locations/${m.slug}`, n: inM.length, min: HUB_MIN_OPEN, kind: "metro" });
     const byDept = {};
     for (const j of inM) { const d = j.dept || "Operations"; byDept[d] = (byDept[d] || 0) + 1; }
     for (const [dept, slug] of Object.entries(DEPT_SLUGS)) {

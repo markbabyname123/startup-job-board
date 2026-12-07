@@ -252,7 +252,7 @@ async function writeHttpIndexes(env, snap, companyList, allForSitemap, opts = {}
   }
 }
 
-const PAGE_RENDER_VERSION = "2026-12-07-hubs-a";
+const PAGE_RENDER_VERSION = "2026-12-07-hubs-b";
 const RAW_TTL_S = 8 * 3600;
 const PARSE_ACC_CAP = 220;
 const PARSE_MAX_TICKS = 60;
