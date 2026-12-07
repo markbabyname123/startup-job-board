@@ -2,6 +2,7 @@ import { htmlEscape, DEPT_SLUGS } from "./board.js";
 import { layout, jobCard, breadcrumbLd, crumbsHtml, cityRoleLinks } from "./pages.js";
 import { asOf, companyCard, openJobs, groupCompanies } from "./content.js";
 import { METROS, countByMetro, jobsInMetro, findMetro, jobsInMetroDept, COMBO_MIN_OPEN } from "./filters.js";
+import { alertCta, hubFacts, metroNote, stateCounts, HUB_MIN_OPEN } from "./hubs.js";
 
 export function renderLocationsHub(jobs, generatedAtEt) {
   const rows = countByMetro(jobs);
@@ -17,7 +18,10 @@ export function renderLocationsHub(jobs, generatedAtEt) {
     jsonLd: breadcrumbLd(trail),
     body: `${crumbsHtml(trail)}<h1>Startup jobs by US city and remote</h1>
       <p class="lede">This directory lists ${totalOpen} open official USA startup job${totalOpen===1?"":"s"} across ${cityCount} location page${cityCount===1?"":"s"} (US cities and remote-US work). Each page lists official openings whose location or workplace text matches that metro (or remote). A posting can appear in more than one place if it names several sites. ${asOf(generatedAtEt)}</p>
+      ${alertCta({ label: "USA startup" })}
+      <h2>By metro area</h2>
       <div class="grid">${cards}</div>
+      ${(() => { const st = stateCounts(jobs).filter((x) => x.count >= HUB_MIN_OPEN); return st.length ? `<h2>By state</h2><div class="grid">${st.map((x) => `<a class="card" href="/locations/${x.slug}"><h3>Startup jobs in ${htmlEscape(x.name)}</h3><div class="meta">${x.count} open role${x.count===1?"":"s"}</div></a>`).join("")}</div>` : ""; })()}
       <p class="meta">Also see <a href="/blog/best-cities-for-startup-jobs-in-america">city counts and methodology</a> and <a href="/locations/remote">remote US jobs</a>.</p>`,
   });
 }
@@ -49,7 +53,9 @@ export function renderLocationPage(slug, jobs, generatedAtEt) {
   const body = `${crumbsHtml(trail)}
     <h1>${isRemote ? "Remote startup jobs (USA)" : `Startup jobs in ${htmlEscape(metro.name)}`}</h1>
     <p class="lede">${intro} ${asOf(generatedAtEt)}</p>
-    <p>${matches.length} open role${matches.length===1?"":"s"} at ${companies.length} compan${companies.length===1?"y":"ies"} in this snapshot.</p>
+    ${metroNote(metro.slug)}
+    ${alertCta({ label: isRemote ? "remote US startup" : metro.name, loc: isRemote ? "" : metro.short || metro.name, remote: isRemote })}
+    ${hubFacts(matches, { showDepts: true })}
     ${roleBlock}
     <h2>Companies hiring here</h2>
     <div class="grid">${companies.slice(0, 60).map(companyCard).join("") || "<p>No companies matched in this snapshot.</p>"}</div>
@@ -94,7 +100,8 @@ export function renderLocationRolePage(metroSlug, roleSlug, jobs, generatedAtEt)
   const body = `${crumbsHtml(trail)}
     <h1>${htmlEscape(heading)}</h1>
     <p class="lede">${intro} ${asOf(generatedAtEt)}</p>
-    <p>${matches.length} open role${matches.length===1?"":"s"} at ${companies.length} compan${companies.length===1?"y":"ies"} in this snapshot.</p>
+    ${alertCta({ label: isRemote ? `remote ${dept.toLowerCase()}` : `${metro.name} ${dept.toLowerCase()}`, dept, loc: isRemote ? "" : metro.short || metro.name, remote: isRemote })}
+    ${hubFacts(matches)}
     <h2>Companies hiring</h2>
     <div class="grid">${companies.slice(0, 60).map(companyCard).join("") || "<p>No companies matched in this snapshot.</p>"}</div>
     <h2>Open ${htmlEscape(dept.toLowerCase())} roles</h2>

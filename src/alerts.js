@@ -481,7 +481,19 @@ async function makeTs(env) {
   return tsRaw + "." + (await hmacHex(await getSalt(env), "ts|" + tsRaw));
 }
 async function handleForm(request, env) {
-  return htmlResp(page({ title: "Job alerts by email — Startboard", path: "/alerts", index: true, body: formBody(env, { mode: "subscribe", ts: await makeTs(env) }) }), 200, { "cache-control": "no-store" });
+  // Optional prefill from hub-page CTAs: ?dept=Engineering&loc=Austin&remote=1&kw=counsel
+  const q = new URL(request.url).searchParams;
+  let v;
+  if (q.has("dept") || q.has("loc") || q.has("remote") || q.has("kw")) {
+    const clean = (x, n) => String(x || "").replace(/[<>"]/g, "").slice(0, n);
+    const dept = DEPTS.includes(q.get("dept")) ? [q.get("dept")] : [];
+    const locs = clean(q.get("loc"), 80).split(",").map((t) => t.trim()).filter(Boolean).slice(0, 3);
+    const kws = clean(q.get("kw"), 120).split(",").map((t) => t.trim()).filter(Boolean).slice(0, 6);
+    const remote = q.get("remote") === "1";
+    v = { keywords: kws, depts: dept, levels: [], workplace: remote && !locs.length ? "Remote" : "any", locations: locs, include_remote: remote ? 1 : 0 };
+    if (v.workplace !== "any" && !WORKPLACES.includes(v.workplace)) v.workplace = "any";
+  }
+  return htmlResp(page({ title: "Job alerts by email — Startboard", path: "/alerts", index: true, body: formBody(env, { mode: "subscribe", ts: await makeTs(env), v }) }), 200, { "cache-control": "no-store" });
 }
 
 export async function handleAlerts(request, env) {

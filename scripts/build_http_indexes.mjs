@@ -5,7 +5,7 @@ import { renderCompaniesIndex, renderRolesIndex, renderRolePage, renderSourcesPa
 import { renderGuidesIndex, renderEntryLevelPage, renderInternshipsPage, renderEquityGuide, renderIndustriesHub, renderAiEngineersPage, renderRemoteFintechPage, renderSalesPayPage, renderPmPage, renderFundingHub, renderRaisedThisMonth, renderNewlyFundedHiring, renderMajorVcPage, renderEmergingPage } from "../src/content.js";
 import { renderBlogIndex, renderBlogPost } from "../src/blog.js";
 import { renderLocationsHub, renderLocationPage, renderLocationRolePage } from "../src/locations.js";
-import { METROS, BLOG_POSTS } from "../src/filters.js";
+import { METROS, BLOG_POSTS, openLandingJobs } from "../src/filters.js";
 import { DEPT_SLUGS } from "../src/board.js";
 
 const JSHARD_COUNT = 16;
@@ -61,7 +61,7 @@ for (const j of snapJobs) {
 }
 for (let i = 0; i < JSHARD_COUNT; i++) putJson("jshard:" + i.toString(16), shards[i]);
 
-const jobs = snapJobs;
+const jobs = openLandingJobs(allForSitemap, snapJobs);
 const pages = {
   "/sources": renderSourcesPage(),
   "/companies": renderCompaniesIndex(companyList, et),

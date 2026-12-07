@@ -1,5 +1,6 @@
 import { SITE, htmlEscape, slugify, companySlug, DEPT_SLUGS, allowsJobPostingSchema, careersUrl, formatEt, isSubstantialDesc, stripHtml } from "./board.js";
-import { METROS, jobsInMetro, jobsInMetroDept, COMBO_MIN_OPEN, openJobs, isSeriesA } from "./filters.js";
+import { alertCta, hubFacts, sectorNote, legalJobs, HUB_MIN_OPEN } from "./hubs.js";
+import { METROS, jobsInMetro, jobsInMetroDept, COMBO_MIN_OPEN, openJobs, isSeriesA, isEntryLevelJob, isInternshipJob, hasAiSignal, isEngineeringRole, hasFintechSignal, isRemoteJob, isPmRole } from "./filters.js";
 
 const CSS = `
 :root{--bg:#fff;--ink:#0b1220;--muted:#667085;--border:#e6e8ec;--accent:#1d4ed8;--soft:#eff4ff;--green:#067647;--greenbg:#ecfdf3;--warn:#b54708;--warnbg:#fffaeb}
@@ -64,6 +65,7 @@ ${ld}
   gtag('js', new Date());
   gtag('config', 'G-44W73Y28SY');
 </script>
+<script src="/funnel.js" defer></script>
 </head>
 <body>
 <header><div class="wrap row">
@@ -86,6 +88,8 @@ ${ld}
     <div><h4>Explore</h4>
       <a href="/">Open jobs</a><a href="/companies">Companies</a><a href="/roles">Jobs by role</a>
       <a href="/locations">Locations</a><a href="/locations/remote">Remote (US)</a>
+      <a href="/roles/legal">Legal &amp; compliance jobs</a>
+      <a href="/alerts">Free job alerts</a>
       <a href="/guides/startup-internships">Startup internships</a>
       <a href="/guides/startup-jobs-with-no-experience">Jobs with no experience</a></div>
     <div><h4>Industries</h4>
@@ -212,16 +216,18 @@ export function renderCompanyPage(company, jobs, generatedAtEt) {
   });
 }
 
-export function renderRolesIndex(counts, generatedAtEt) {
+export function renderRolesIndex(counts, generatedAtEt, extra = {}) {
   const cards = Object.entries(DEPT_SLUGS).map(([name, slug]) => {
     const c = counts[name] || { open: 0, closed: 0 };
     return `<a class="card" href="/roles/${slug}"><h3>${htmlEscape(name)}</h3><div class="meta">${c.open} open · ${c.closed} archived</div></a>`;
-  }).join("");
+  }).join("") + (extra.legal ? `<a class="card" href="/roles/legal"><h3>Legal &amp; compliance</h3><div class="meta">${extra.legal} open</div></a>` : "")
+    + `<a class="card" href="/guides/startup-internships"><h3>Internships</h3><div class="meta">${extra.interns != null ? extra.interns + " open" : "Intern and co-op roles"}</div></a>`
+    + `<a class="card" href="/guides/startup-jobs-with-no-experience"><h3>Entry-level</h3><div class="meta">${extra.entry != null ? extra.entry + " open" : "Junior and new-grad roles"}</div></a>`;
   return layout({
     title: "Startup jobs by role in the USA — Startboard",
     description: "Browse official USA startup jobs by role, including engineering, product, design, sales, marketing, data, and operations.",
     path: "/roles",
-    body: `${crumbsHtml([{name:"Home",path:"/"},{name:"Roles",path:"/roles"}])}<h1>Startup jobs by role</h1><p class="lede">Official USA startup roles grouped by department. Snapshot ${htmlEscape(generatedAtEt || "")}.</p><div class="grid">${cards}</div>`,
+    body: `${crumbsHtml([{name:"Home",path:"/"},{name:"Roles",path:"/roles"}])}<h1>Startup jobs by role</h1><p class="lede">Official USA startup roles grouped by department. Snapshot ${htmlEscape(generatedAtEt || "")}.</p>${alertCta({ label: "startup" })}<div class="grid">${cards}</div><p class="meta">Browse by place: <a href="/locations">US cities and states</a> · <a href="/locations/remote">remote US</a></p>`,
   });
 }
 
@@ -243,6 +249,9 @@ export function renderRolePage(dept, jobs, generatedAtEt) {
     jsonLd: breadcrumbLd(trail),
     body: `${crumbsHtml(trail)}<h1>Startup ${htmlEscape(dept.toLowerCase())} jobs in the USA</h1>
       <p class="lede">${open.length} open · ${closed.length} archived. Snapshot ${htmlEscape(generatedAtEt || "")}.</p>
+      ${sectorNote(dept)}
+      ${alertCta({ label: dept.toLowerCase(), dept })}
+      ${hubFacts(open)}
       ${cityBlock}
       <h2>Open</h2>${open.length ? open.slice(0, 200).map(jobCard).join("") : "<p>No open roles in this category right now.</p>"}
       <h2>Archived / closed</h2>${closed.length ? closed.slice(0, 200).map(jobCard).join("") : "<p>No archived roles in this category yet.</p>"}`,
@@ -393,25 +402,26 @@ export function renderSourcesPage() {
   });
 }
 
-export function buildSitemap(openHomeLastmod, companies, jobs) {
+export function buildSitemap(openHomeLastmod, companies, jobs, plan = null) {
   const urls = [];
   const add = (loc, lastmod, changefreq, priority) => {
     urls.push(`  <url><loc>${SITE}${loc}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}<changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`);
   };
   const ymd = (s) => (s ? String(s).slice(0, 10) : openHomeLastmod);
+  const open = openJobs(jobs);
   add("/", openHomeLastmod, "hourly", "1.0");
   add("/companies", openHomeLastmod, "daily", "0.8");
   add("/roles", openHomeLastmod, "daily", "0.8");
   add("/sources", openHomeLastmod, "weekly", "0.4");
   add("/guides", openHomeLastmod, "weekly", "0.7");
-  add("/guides/startup-jobs-with-no-experience", openHomeLastmod, "daily", "0.7");
-  add("/guides/startup-internships", openHomeLastmod, "daily", "0.8");
+  if (open.filter(isEntryLevelJob).length) add("/guides/startup-jobs-with-no-experience", openHomeLastmod, "daily", "0.7");
+  if (open.filter(isInternshipJob).length) add("/guides/startup-internships", openHomeLastmod, "daily", "0.8");
   add("/guides/startup-equity-and-stock-options", openHomeLastmod, "weekly", "0.7");
   add("/industries", openHomeLastmod, "daily", "0.7");
-  add("/industries/ai-startups-hiring-engineers", openHomeLastmod, "daily", "0.7");
-  add("/industries/remote-fintech-startup-jobs", openHomeLastmod, "daily", "0.7");
+  if (open.filter((j) => hasAiSignal(j) && isEngineeringRole(j)).length) add("/industries/ai-startups-hiring-engineers", openHomeLastmod, "daily", "0.7");
+  if (open.filter((j) => hasFintechSignal(j) && isRemoteJob(j)).length) add("/industries/remote-fintech-startup-jobs", openHomeLastmod, "daily", "0.7");
   add("/industries/highest-paying-startup-sales-jobs", openHomeLastmod, "daily", "0.7");
-  add("/industries/product-management-careers", openHomeLastmod, "daily", "0.7");
+  if (open.filter(isPmRole).length) add("/industries/product-management-careers", openHomeLastmod, "daily", "0.7");
   add("/funding", openHomeLastmod, "daily", "0.7");
   add("/funding/raised-this-month", openHomeLastmod, "daily", "0.6");
   add("/funding/newly-funded-hiring", openHomeLastmod, "daily", "0.7");
@@ -430,15 +440,22 @@ export function buildSitemap(openHomeLastmod, companies, jobs) {
   add("/blog/how-to-negotiate-startup-job-offers", openHomeLastmod, "weekly", "0.6");
   add("/blog/where-to-find-remote-ai-jobs", openHomeLastmod, "daily", "0.7");
   add("/locations", openHomeLastmod, "daily", "0.8");
-  const open = openJobs(jobs);
-  for (const metro of METROS) {
-    add(`/locations/${metro.slug}`, openHomeLastmod, "daily", metro.slug === "remote" ? "0.8" : "0.7");
-    for (const [dept, slug] of Object.entries(DEPT_SLUGS)) {
-      const n = jobsInMetroDept(open, metro, dept).length;
-      if (n >= COMBO_MIN_OPEN) add(`/locations/${metro.slug}/${slug}`, openHomeLastmod, "daily", "0.7");
+  if (plan) {
+    // Hub URLs governed by the gradual-unlock plan: only unlocked, eligible ones.
+    for (const loc of [...plan.indexable].sort()) add(loc, openHomeLastmod, "daily", loc === "/locations/remote" ? "0.8" : "0.7");
+  } else {
+    for (const metro of METROS) {
+      const metroN = jobsInMetro(open, metro).length;
+      if (!metroN) continue;
+      add(`/locations/${metro.slug}`, openHomeLastmod, "daily", metro.slug === "remote" ? "0.8" : "0.7");
+      for (const [dept, slug] of Object.entries(DEPT_SLUGS)) {
+        const n = jobsInMetroDept(open, metro, dept).length;
+        if (n >= COMBO_MIN_OPEN) add(`/locations/${metro.slug}/${slug}`, openHomeLastmod, "daily", "0.7");
+      }
     }
   }
   for (const slug of Object.values(DEPT_SLUGS)) add(`/roles/${slug}`, openHomeLastmod, "daily", "0.7");
+  add("/alerts", openHomeLastmod, "weekly", "0.6");
   const seenCo = new Set();
   for (const c of companies || []) {
     if (seenCo.has(c.slug)) continue;

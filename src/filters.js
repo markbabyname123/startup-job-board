@@ -57,7 +57,7 @@ export function isInternshipJob(j) {
 }
 
 /** Minimum open roles before a city+role landing page is indexed and sitemapped. */
-export const COMBO_MIN_OPEN = 3;
+export const COMBO_MIN_OPEN = 8;
 
 export function jobsInMetroDept(jobs, metro, dept) {
   return jobsInMetro(jobs, metro).filter((j) => (j.dept || "Operations") === dept);
@@ -74,6 +74,33 @@ export function salaryFloor(j) {
 /** Open jobs only, unless caller asks otherwise. */
 export function openJobs(jobs) {
   return (jobs || []).filter((j) => (j.status || "open") === "open");
+}
+
+/** Open roles from the full catalog, with snapshot fields merged in. Use this
+ *  for location/guide/industry landings so they are not limited to the 2500-job
+ *  homepage snapshot (which made city+role pages look empty and emit noindex
+ *  while still appearing in the sitemap). */
+export function openLandingJobs(allForSitemap, snapJobs) {
+  const descBy = new Map();
+  for (const j of snapJobs || []) {
+    descBy.set(String(j.companySlug || "") + "/" + String(j.slug || ""), j);
+  }
+  const out = [];
+  const seen = new Set();
+  for (const j of allForSitemap || []) {
+    if ((j.status || "open") !== "open") continue;
+    const k = String(j.companySlug || "") + "/" + String(j.slug || "");
+    seen.add(k);
+    const full = descBy.get(k);
+    out.push(full ? { ...j, ...full } : j);
+  }
+  for (const j of snapJobs || []) {
+    const k = String(j.companySlug || "") + "/" + String(j.slug || "");
+    if (seen.has(k)) continue;
+    if ((j.status || "open") !== "open") continue;
+    out.push(j);
+  }
+  return out;
 }
 
 export function jobsOverSalary(jobs, minK) {

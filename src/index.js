@@ -1,3 +1,4 @@
+import { FUNNEL_JS } from "./funnel-js.js";
 import {
   SITE, UA, REDIRECT_HOSTS, CORE_FEEDS, AGGREGATORS, CORE_NAMES,
   CYCLE_MS, LOCK_MS, MAX_SCAN, MAX_LIVE_PER_SOURCE, MAX_SNAPSHOT,
@@ -20,17 +21,53 @@ import {
 } from "./content.js";
 import { renderBlogIndex, renderBlogPost } from "./blog.js";
 import { renderLocationsHub, renderLocationPage, renderLocationRolePage } from "./locations.js";
-import { similarJobs, METROS, BLOG_POSTS } from "./filters.js";
+import { similarJobs, METROS, BLOG_POSTS, openLandingJobs } from "./filters.js";
+import { hubCandidates, planUnlock, applyRobots, renderStatePage, renderLegalPage, stateCounts, legalJobs } from "./hubs.js";
+import { isInternshipJob, isEntryLevelJob } from "./filters.js";
 import { handleAlerts, runAlerts, buildAlertFeed, injectHomeLink, enabled as alertsEnabled, ALERT_CRON } from "./alerts.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120" };
 const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=120" };
 const XML_HEADERS = { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=300" };
 
-async function fetchText(url) {
-  const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json, application/rss+xml, text/xml, */*" } });
-  if (!res.ok) throw new Error("http " + res.status);
-  return { status: res.status, text: await res.text() };
+async function fetchText(url, opts = {}) {
+  const timeoutMs = opts.timeoutMs || 12000;
+  const maxBytes = opts.maxBytes || 0;
+  const res = await fetch(url, {
+    headers: { "User-Agent": UA, Accept: "application/json, application/rss+xml, text/xml, */*" },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) {
+    try { if (res.body) await res.body.cancel(); } catch (e) { /* ignore */ }
+    throw new Error("http " + res.status);
+  }
+  const announced = Number(res.headers.get("content-length") || 0);
+  if (maxBytes && announced > maxBytes) {
+    try { if (res.body) await res.body.cancel(); } catch (e) { /* ignore */ }
+    throw new Error("too large " + announced);
+  }
+  if (!maxBytes || !res.body || !res.body.getReader) {
+    const text = await res.text();
+    if (maxBytes && text.length > maxBytes) throw new Error("too large " + text.length);
+    return { status: res.status, text };
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      try { await reader.cancel(); } catch (e) { /* ignore */ }
+      throw new Error("too large " + size);
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let off = 0;
+  for (const c of chunks) { bytes.set(c, off); off += c.byteLength; }
+  return { status: res.status, text: new TextDecoder("utf-8").decode(bytes) };
 }
 
 async function kvJson(env, key, fallback) {
@@ -68,6 +105,31 @@ async function kvJsonCached(env, key, fallback) {
   return val;
 }
 
+// IndexNow key (public by design: it is also served at /<key>.txt).
+const INDEXNOW_KEY = "ce12c6853c97cca585607d7800fa3f53";
+
+async function pingIndexNow(urls) {
+  if (!urls || !urls.length) return;
+  const host = new URL(SITE).host;
+  await fetch("https://api.indexnow.org/indexnow", {
+    method: "POST",
+    headers: { "content-type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ host, key: INDEXNOW_KEY, keyLocation: SITE + "/" + INDEXNOW_KEY + ".txt", urlList: urls.slice(0, 1000) }),
+    signal: AbortSignal.timeout(8000),
+  });
+}
+
+/** Gradual unlock of new indexable hub URLs (see hubs.js). One KV write when it changes. */
+async function hubPlan(env, landing) {
+  const prev = await kvJson(env, "hubUnlock", null);
+  const plan = planUnlock(prev, hubCandidates(landing), new Date());
+  if (!prev || plan.newly.length || prev.week !== plan.state.week) await kvPut(env, "hubUnlock", plan.state);
+  if (plan.newly.length) {
+    try { await pingIndexNow(plan.newly.map((p) => SITE + p)); } catch (e) { /* best effort */ }
+  }
+  return plan;
+}
+
 function jobShardKey(cslug) {
   let h = 0;
   const s = String(cslug || "");
@@ -91,10 +153,12 @@ function mergeJobRecord(slim, full) {
   return rec;
 }
 
-async function writeHttpIndexes(env, snap, companyList, allForSitemap) {
+async function writeHttpIndexes(env, snap, companyList, allForSitemap, opts = {}) {
+  const pagesOnly = !!opts.pagesOnly;
   const et = snap.generatedAtEt || "";
   const snapJobs = snap.jobs || [];
-  await kvPut(env, "siteMeta", { generatedAt: snap.generatedAt, generatedAtEt: et, count: snap.count || snapJobs.length });
+  if (!pagesOnly) await kvPut(env, "siteMeta", { generatedAt: snap.generatedAt, generatedAtEt: et, count: snap.count || snapJobs.length });
+  if (!pagesOnly) {
   const index = {};
   for (const c of companyList || []) if (c && c.slug) index[c.slug] = c;
   await kvPut(env, "companyIndex", index);
@@ -124,12 +188,19 @@ async function writeHttpIndexes(env, snap, companyList, allForSitemap) {
   for (let i = 0; i < JSHARD_COUNT; i++) {
     await kvPut(env, "jshard:" + i.toString(16), shards[i]);
   }
+  }
 
-  const jobs = snapJobs;
+  // Location, guide, and industry pages must use the full open catalog, not the
+  // 2500-job homepage snapshot. The snapshot cap made many city+role pages look
+  // empty (noindex) even though the sitemap listed them from the full catalog.
+  const jobs = openLandingJobs(allForSitemap, snapJobs);
+  const plan = opts.plan || null;
+  const R = (path, html) => applyRobots(html, path, plan);
   const pages = {
     "/sources": renderSourcesPage(),
     "/companies": renderCompaniesIndex(companyList || [], et),
-    "/roles": renderRolesIndex(roleCounts(allForSitemap), et),
+    "/roles": renderRolesIndex(roleCounts(allForSitemap), et, { legal: legalJobs(jobs).length, interns: jobs.filter(isInternshipJob).length, entry: jobs.filter(isEntryLevelJob).length }),
+    "/roles/legal": R("/roles/legal", renderLegalPage(jobs, et)),
     "/guides": renderGuidesIndex(et),
     "/guides/startup-jobs-with-no-experience": renderEntryLevelPage(jobs, et),
     "/guides/startup-internships": renderInternshipsPage(jobs, et),
@@ -155,22 +226,43 @@ async function writeHttpIndexes(env, snap, companyList, allForSitemap) {
     const html = renderBlogPost(p.slug, jobs, et);
     if (html) pages["/blog/" + p.slug] = html;
   }
+  // Location pages first and immediately, so a timeout cannot leave city+role
+  // URLs in the sitemap with a stale noindex body.
   for (const m of METROS || []) {
-    const html = renderLocationPage(m.slug, jobs, et);
-    if (html) pages["/locations/" + m.slug] = html;
-    for (const [dept, slug] of Object.entries(DEPT_SLUGS)) {
-      const html2 = renderLocationRolePage(m.slug, slug, jobs, et);
-      if (html2) pages["/locations/" + m.slug + "/" + slug] = html2;
+    const html = R("/locations/" + m.slug, renderLocationPage(m.slug, jobs, et));
+    if (html) {
+      pages["/locations/" + m.slug] = html;
+      await kvPut(env, "page:/locations/" + m.slug, html);
     }
+    for (const [dept, slug] of Object.entries(DEPT_SLUGS)) {
+      const html2 = R("/locations/" + m.slug + "/" + slug, renderLocationRolePage(m.slug, slug, jobs, et));
+      if (html2) {
+        pages["/locations/" + m.slug + "/" + slug] = html2;
+        await kvPut(env, "page:/locations/" + m.slug + "/" + slug, html2);
+      }
+    }
+  }
+  // US state hubs (every state with at least one open role; robots/sitemap follow the unlock plan).
+  for (const st of stateCounts(jobs)) {
+    const p = "/locations/" + st.slug;
+    pages[p] = R(p, renderStatePage(st.slug, jobs, et));
   }
   for (const [path, html] of Object.entries(pages)) {
     if (html) await kvPut(env, "page:" + path, html);
   }
 }
 
-const PAGE_RENDER_VERSION = "2026-12-05-seo-b";
+const PAGE_RENDER_VERSION = "2026-12-07-hubs-a";
+const RAW_TTL_S = 8 * 3600;
+const PARSE_ACC_CAP = 220;
+const PARSE_MAX_TICKS = 60;
+const PARSE_MAX_MS = 6 * 3600 * 1000;
 
 async function ensureHttpIndexes(env) {
+  const gen = await env.BOARD.get("snapGen");
+  const sm0 = await kvJson(env, "siteMeta", null);
+  const ver0 = await env.BOARD.get("pageRenderVersion");
+  if (gen && sm0 && sm0.generatedAt === gen && ver0 === PAGE_RENDER_VERSION) return { ok: true, skipped: "fresh-cheap" };
   const snap = await kvJson(env, "snapshot", null);
   if (!snap || !snap.jobs || !snap.jobs.length) return { ok: false, reason: "no snapshot" };
   const meta = await kvJson(env, "siteMeta", null);
@@ -178,8 +270,16 @@ async function ensureHttpIndexes(env) {
   const ver = await env.BOARD.get("pageRenderVersion");
   if (meta && meta.generatedAt === snap.generatedAt && probe && ver === PAGE_RENDER_VERSION) return { ok: true, skipped: "fresh" };
   const cat = await kvJson(env, "catalog", { companies: [], jobs: [] });
-  await writeHttpIndexes(env, snap, cat.companies || [], cat.jobs || []);
+  // Write the sitemap first. Re-rendering every landing page can exhaust the
+  // waitUntil budget; if that happens, the sitemap must still agree with robots.
+  const lastmod = (snap.generatedAt || "").slice(0, 10);
+  const landing = openLandingJobs(cat.jobs || [], snap.jobs || []);
+  const plan = await hubPlan(env, landing);
+  const sm = buildSitemap(lastmod, cat.companies || [], landing, plan);
+  await env.BOARD.put("sitemap", sm);
+  await writeHttpIndexes(env, snap, cat.companies || [], cat.jobs || [], { pagesOnly: true, plan });
   await env.BOARD.put("pageRenderVersion", PAGE_RENDER_VERSION);
+  await kvPut(env, "siteMeta", { generatedAt: snap.generatedAt, generatedAtEt: snap.generatedAtEt, count: snap.count || (snap.jobs || []).length });
   return { ok: true, built: true, pages: true };
 }
 
@@ -245,6 +345,41 @@ async function processOne(env) {
   const meta = await getMeta(env);
   const now = Date.now();
   if (meta.lockUntil && meta.lockUntil > now) return { ok: true, skipped: "lock" };
+  // Watchdog: a slice parse that has not finished in PARSE_MAX_MS or PARSE_MAX_TICKS
+  // ticks is abandoned (whatever was accumulated is committed), so one huge or
+  // malformed feed can never stall the whole refresh again (Dec 4-7, 2026 stall).
+  if (meta.parse) {
+    meta.parse.ticks = (meta.parse.ticks || 0) + 1;
+    const started = meta.parse.startedAt || 0;
+    if (meta.parse.ticks > PARSE_MAX_TICKS || (started && now - started > PARSE_MAX_MS) || !started) {
+      const p = meta.parse;
+      meta.parse = null;
+      meta.lastError = "parse abandoned " + String(p.company || p.id || "").slice(0, 60);
+      try {
+        if (p.kind === "ats-json") {
+          const acc = (await kvJson(env, "parseacc", [])) || [];
+          if (acc.length) await commitSource(env, sourceKey("ats", p.company), p.company, acc, { type: p.type, token: p.token, raw: p.rawSeen || acc.length, ok: true, error: "partial" });
+          await env.BOARD.delete("parseacc");
+          await env.BOARD.delete("raw:" + p.company);
+        } else if (p.id) {
+          await env.BOARD.delete("raw:" + p.id);
+        }
+      } catch (e) { /* never block the queue on cleanup */ }
+    }
+  }
+  let job = null;
+  if (!meta.parse) {
+    if (!meta.queue.length) {
+      if (!meta.lastCycleAt || now - meta.lastCycleAt >= CYCLE_MS) await enqueueCycle(env, meta);
+      else {
+        await kvPut(env, "meta", meta);
+        return { ok: true, skipped: "fresh" };
+      }
+    }
+    // Take the unit off the queue BEFORE running it and persist that, so a unit
+    // that kills the isolate (CPU/memory) is skipped next tick instead of retried forever.
+    job = meta.queue.shift();
+  }
   meta.lockUntil = now + LOCK_MS;
   await kvPut(env, "meta", meta);
 
@@ -255,17 +390,28 @@ async function processOne(env) {
       await kvPut(env, "meta", meta);
       return r;
     }
-    if (!meta.queue.length) {
-      if (!meta.lastCycleAt || now - meta.lastCycleAt >= CYCLE_MS) await enqueueCycle(env, meta);
-      else {
-        meta.lockUntil = 0;
-        await kvPut(env, "meta", meta);
-        return { ok: true, skipped: "fresh" };
-      }
+    if (!job) {
+      meta.lockUntil = 0;
+      await kvPut(env, "meta", meta);
+      return { ok: true, skipped: "empty" };
     }
-    const job = meta.queue.shift();
-    const result = await runUnit(env, meta, job);
+    // Huge ATS payloads (one Greenhouse board is tens of MB) used to hang this
+    // unit until the isolate was killed, so the queue never advanced and the
+    // public snapshot was not rebuilt. Time out and move on; runRegBatch also
+    // caps download size.
+    let result;
+    try {
+      const limitMs = (job && job.kind === "rebuild") ? 120000 : 55000;
+      result = await Promise.race([
+        runUnit(env, meta, job),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("unit timeout")), limitMs)),
+      ]);
+    } catch (unitErr) {
+      meta.lastError = String((unitErr && unitErr.message) || unitErr).slice(0, 200);
+      result = { ok: false, error: meta.lastError, skippedUnit: job && job.kind };
+    }
     meta.lockUntil = 0;
+    if (result && result.ok) meta.lastError = null;
     if (!meta.queue.length && !meta.parse) {
       await rebuildSnapshot(env, { cycleComplete: true });
     }
@@ -296,8 +442,9 @@ async function runAts(env, meta, unit) {
   const url = atsUrl(unit.type, unit.token);
   const { text } = await fetchText(url);
   if ((unit.type === "ashby" || unit.type === "greenhouse") && text.length > 200000) {
-    await env.BOARD.put("raw:" + unit.company, text, { expirationTtl: 3600 });
-    meta.parse = { kind: "ats-json", type: unit.type, company: unit.company, token: unit.token, offset: 0, acc: [] };
+    await env.BOARD.put("raw:" + unit.company, text, { expirationTtl: RAW_TTL_S });
+    await kvPut(env, "parseacc", []);
+    meta.parse = { kind: "ats-json", type: unit.type, company: unit.company, token: unit.token, offset: 0, startedAt: Date.now(), ticks: 0 };
     return { ok: true, queuedParse: unit.company, bytes: text.length };
   }
   let data;
@@ -319,16 +466,21 @@ async function continueParse(env, meta) {
     if (!raw) { meta.parse = null; return { ok: false, error: "missing raw" }; }
     const slice = extractSlimJobs(raw, p.offset, MAX_SCAN);
     const parsed = parseAts(p.type, p.company, { jobs: slice.jobs });
-    p.acc = (p.acc || []).concat(parsed);
+    // The accumulator lives in its own KV key (not in meta) and is capped, so meta
+    // stays small and every tick stays cheap. commitSource keeps the newest 200 anyway.
+    const prevAcc = (await kvJson(env, "parseacc", [])) || [];
+    const acc = capNewest(dedupeJobs(prevAcc.concat(parsed)), PARSE_ACC_CAP);
+    p.rawSeen = (p.rawSeen || 0) + slice.jobs.length;
     p.offset = slice.nextOffset;
     if (slice.done) {
-      const jobs = dedupeJobs(p.acc);
-      await commitSource(env, sourceKey("ats", p.company), p.company, jobs, { type: p.type, token: p.token, raw: p.acc.length, ok: true });
+      await commitSource(env, sourceKey("ats", p.company), p.company, acc, { type: p.type, token: p.token, raw: p.rawSeen, ok: true });
       meta.parse = null;
       await env.BOARD.delete("raw:" + p.company);
-      return { ok: true, company: p.company, jobs: jobs.length, done: true };
+      await env.BOARD.delete("parseacc");
+      return { ok: true, company: p.company, jobs: acc.length, done: true };
     }
-    return { ok: true, company: p.company, progress: p.offset, acc: p.acc.length };
+    await kvPut(env, "parseacc", acc);
+    return { ok: true, company: p.company, progress: p.offset, acc: acc.length };
   }
   if (p.kind === "rss") {
     const raw = await env.BOARD.get("raw:" + p.id);
@@ -391,8 +543,8 @@ async function runAgg(env, meta, id) {
   if (id === "wwr" || id === "himalayas") {
     const url = id === "wwr" ? "https://weworkremotely.com/remote-jobs.rss" : "https://himalayas.app/jobs/rss";
     const { text } = await fetchText(url);
-    await env.BOARD.put("raw:" + id, text, { expirationTtl: 3600 });
-    meta.parse = { kind: "rss", id, offset: 0, acc: [] };
+    await env.BOARD.put("raw:" + id, text, { expirationTtl: RAW_TTL_S });
+    meta.parse = { kind: "rss", id, offset: 0, acc: [], startedAt: Date.now(), ticks: 0 };
     meta.lastAggAt = meta.lastAggAt || {}; meta.lastAggAt[id] = Date.now();
     return { ok: true, queuedParse: id, bytes: text.length };
   }
@@ -481,7 +633,7 @@ async function runRegBatch(env, unit) {
     const url = atsUrl(c.type, c.token);
     if (!url) { fail++; continue; }
     try {
-      const { text } = await fetchText(url);
+      const { text } = await fetchText(url, { maxBytes: 1500000, timeoutMs: 12000 });
       let data;
       try { data = JSON.parse(text); } catch (e) { fail++; continue; }
       const jobs = parseAts(c.type, c.name, data);
@@ -499,6 +651,17 @@ async function runRegBatch(env, unit) {
   }
   pack.updatedAt = nowIso;
   await kvPut(env, key, pack);
+  try {
+    const status = await kvJson(env, "status", {});
+    for (const c of slice) {
+      const slug = c.slug || companySlug(c.name);
+      const rec = pack.companies[slug];
+      if (!rec || rec.updatedAt !== nowIso) continue;
+      const live = (rec.jobs || []).filter((j) => j.status === "open").length;
+      status[c.name] = { ok: true, updatedAt: nowIso, live, archive: (rec.jobs || []).length, raw: (rec.info && rec.info.raw) || live, type: c.type, error: "", pack: key };
+    }
+    await kvPut(env, "status", status);
+  } catch (e) { /* status is cosmetic; never fail the batch */ }
   return { ok: true, batchId: unit.batchId, companies: slice.length, saved: ok, failed: fail, jobs: jobsN };
 }
 
@@ -620,6 +783,7 @@ async function rebuildSnapshot(env, note) {
     note: note || {},
   };
   await kvPut(env, "snapshot", snap);
+  await env.BOARD.put("snapGen", snap.generatedAt);
   try {
     // Compact "new in the last 72h" list for the email job alerts (one extra KV write per refresh cycle).
     await kvPut(env, "alertfeed", buildAlertFeed(open, snap.generatedAt));
@@ -627,10 +791,13 @@ async function rebuildSnapshot(env, note) {
   const companyList = Object.values(companies).sort((a, b) => a.company.localeCompare(b.company));
   await kvPut(env, "catalog", { generatedAt: snap.generatedAt, generatedAtEt: snap.generatedAtEt, companies: companyList, jobs: allForSitemap });
   const lastmod = snap.generatedAt.slice(0, 10);
-  const sm = buildSitemap(lastmod, companyList, allForSitemap);
+  const landing = openLandingJobs(allForSitemap, snap.jobs || []);
+  let plan = null;
+  try { plan = await hubPlan(env, landing); } catch (e) { plan = null; }
+  const sm = buildSitemap(lastmod, companyList, landing, plan);
   await env.BOARD.put("sitemap", sm);
   try {
-    await writeHttpIndexes(env, snap, companyList, allForSitemap);
+    await writeHttpIndexes(env, snap, companyList, allForSitemap, { plan });
   } catch (e) {
     console.log("http indexes failed " + String((e && e.message) || e).slice(0, 80).replace(/[^\w :.-]/g, ""));
   }
@@ -727,7 +894,8 @@ async function handlePages(request, env) {
   const role = path.match(/^\/roles\/([^/]+)$/);
   if (role) {
     const slug = role[1];
-    const dept = Object.keys(DEPT_SLUGS).find((k) => DEPT_SLUGS[k] === slug) || "Operations";
+    const dept = Object.keys(DEPT_SLUGS).find((k) => DEPT_SLUGS[k] === slug);
+    if (!dept) return new Response(layout404(), { status: 404, headers: HTML_HEADERS });
     // Listing HTML should be pre-rendered; this fallback avoids parsing the 4.8MB catalog.
     return new Response(renderRolePage(dept, [], generatedAtEt), { headers: HTML_HEADERS });
   }
@@ -776,7 +944,13 @@ export default {
         });
       }
       const path = url.pathname;
+      if (path === "/funnel.js") {
+        return new Response(FUNNEL_JS, { status: 200, headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "public, max-age=300" } });
+      }
       // Google Search Console account-level HTML file must be served at this exact URL (200, no .html rewrite).
+      if (path === "/" + INDEXNOW_KEY + ".txt") {
+        return new Response(INDEXNOW_KEY, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=86400" } });
+      }
       if (path === "/googlea5fec50d95725a24.html") {
         return new Response("google-site-verification: googlea5fec50d95725a24.html\n", {
           status: 200,
@@ -789,6 +963,9 @@ export default {
         try {
           const hit = await caches.default.match(cacheRequest(url));
           if (hit) {
+            if (path === "/sitemap.xml" || path === "/locations" || path === "/companies" || path.startsWith("/blog")) {
+              ctx.waitUntil(ensureHttpIndexes(env).catch((e) => console.log("ensureHttpIndexes " + String((e && e.message) || e).slice(0, 80).replace(/[^\w :.-]/g, ""))));
+            }
             const headers = new Headers(hit.headers);
             headers.set("x-startboard-cache", "hit");
             return new Response(hit.body, { status: hit.status, headers });
