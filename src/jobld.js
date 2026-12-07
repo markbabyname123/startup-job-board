@@ -129,6 +129,7 @@ export function plausibleSalary(j) {
   const min = k(j && j.salMin), max = k(j && j.salMax);
   if (!min || !max) return null;
   const lo = Math.min(min, max), hi = Math.max(min, max);
-  if (lo < 20000 || hi > 900000 || hi / lo > 4) return null;
+  // Single numbers (min == max) are usually scraped from prose ("401(k)", "500,000 customers"); require a real range.
+  if (lo === hi || lo < 20000 || hi > 900000 || hi / lo > 4) return null;
   return { min: lo, max: hi };
 }

@@ -64,7 +64,10 @@ export function jobsInMetroDept(jobs, metro, dept) {
 }
 
 export function hasStatedSalary(j) {
-  return !!(j.salMin || j.salMax || j.salText);
+  // A stated annual range only (min < max). Single figures are usually scraped from prose.
+  const k = (v) => { const n = Number(v || 0); return n > 0 && n < 2000 ? n * 1000 : n; };
+  const lo = k(j && j.salMin), hi = k(j && j.salMax);
+  return !!(lo && hi && lo < hi && lo >= 20000 && hi <= 900000 && hi / lo <= 4);
 }
 
 export function salaryFloor(j) {

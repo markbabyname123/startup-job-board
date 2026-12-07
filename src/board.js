@@ -393,6 +393,8 @@ export function slimSnapshotJob(j) {
   if (!j) return j;
   const out = { ...j };
   delete out.descHtml;
+  // Single salary figures are usually scraped from prose (e.g. "401(k)"); keep stated ranges only.
+  if (!(Number(out.salMin) > 0 && Number(out.salMax) > Number(out.salMin))) { delete out.salMin; delete out.salMax; delete out.salText; }
   if (out.desc && out.desc.length > SNAPSHOT_DESC_MAX) out.desc = out.desc.slice(0, SNAPSHOT_DESC_MAX) + "…";
   return out;
 }
