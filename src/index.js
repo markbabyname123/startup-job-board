@@ -120,7 +120,7 @@ async function pingIndexNow(urls) {
   const host = new URL(SITE).host;
   const body = JSON.stringify({ host, key: INDEXNOW_KEY, keyLocation: SITE + "/" + INDEXNOW_KEY + ".txt", urlList: urls.slice(0, 10000) });
   const out = [];
-  for (const ep of ["https://api.indexnow.org/indexnow", "https://www.bing.com/indexnow"]) {
+  for (const ep of ["https://api.indexnow.org/indexnow", "https://www.bing.com/indexnow", "https://yandex.com/indexnow"]) {
     try {
       const r = await fetch(ep, { method: "POST", headers: { "content-type": "application/json; charset=utf-8", "user-agent": "StartboardBot/1.0 (+https://startupjobsusa.com/sources)" }, body, signal: AbortSignal.timeout(10000) });
       out.push(r.status);
