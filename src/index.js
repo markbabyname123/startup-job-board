@@ -297,6 +297,10 @@ async function ensureHttpIndexes(env) {
   const ver = await env.BOARD.get("pageRenderVersion");
   if (meta && meta.generatedAt === snap.generatedAt && probe && ver === PAGE_RENDER_VERSION) return { ok: true, skipped: "fresh" };
   const cat = await kvJson(env, "catalog", { companies: [], jobs: [] });
+  // Persist the full open-job totals before the heavy page render, so the
+  // homepage headline can update even if writing every hub page times out.
+  const stats = catalogStats(cat.jobs || []);
+  await kvPut(env, "siteMeta", siteMetaPayload(snap, stats));
   // Write the sitemap first. Re-rendering every landing page can exhaust the
   // waitUntil budget; if that happens, the sitemap must still agree with robots.
   const lastmod = (snap.generatedAt || "").slice(0, 10);
@@ -316,7 +320,7 @@ function cacheRequest(url) {
 }
 
 function canUseEdgeCache(request, path) {
-  return request.method === "GET" && !path.startsWith("/alerts") && !path.startsWith("/api/");
+  return request.method === "GET" && !path.startsWith("/alerts") && !path.startsWith("/api/") && path !== "/stats.json" && path !== "/snapshot.json" && path !== "/jobs.json";
 }
 
 
@@ -888,8 +892,8 @@ async function handlePages(request, env) {
   if (pre) return new Response(pre, { headers: HTML_HEADERS });
 
   if (path === "/stats.json") {
-    const sm = await kvJsonCached(env, "siteMeta", null) || {};
-    return json({
+    const sm = await kvJson(env, "siteMeta", null) || {};
+    return new Response(JSON.stringify({
       generatedAt: sm.generatedAt || null,
       generatedAtEt: sm.generatedAtEt || "",
       count: sm.totalOpen || sm.count || 0,
@@ -897,7 +901,7 @@ async function handlePages(request, env) {
       totalOpen: sm.totalOpen || sm.count || 0,
       totalCompanies: sm.totalCompanies || 0,
       totalRemote: sm.totalRemote || 0,
-    });
+    }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   }
   if (path === "/snapshot.json" || path === "/jobs.json") {
     // Serve the stored JSON string as-is to avoid a costly parse/stringify on every homepage load.
