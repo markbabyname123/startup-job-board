@@ -233,13 +233,16 @@ ${footerHtml(env, manageToken)}</div>`;
 
 // ---------------------------------------------------------------- pages
 const FORM_CSS = `
-.af{max-width:640px}.af label.f{display:block;font-weight:600;font-size:14px;margin:18px 0 6px}
-.af input[type=email],.af input[type=text]{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+.af{max-width:640px}.af h1{margin:16px 0 10px}
+.af label.f{display:block;font-weight:600;font-size:14px;margin:18px 0 6px}
+.af input[type=email],.af input[type=text]{width:100%;padding:14px 14px;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;box-sizing:border-box}
 .af .opts{display:flex;flex-wrap:wrap;gap:8px 16px}.af .opts label{font-size:14px;display:flex;gap:6px;align-items:center}
 .af small,.af .hint{color:var(--muted);font-size:12.5px}
-.af button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer;margin-top:22px}
-.af button.ghost{background:transparent;color:var(--accent);border:1px solid var(--border);margin-left:8px}
-.af button.danger{background:transparent;color:#b42318;border:1px solid var(--border)}
+.af button,.af button.cta-btn{display:inline-flex;align-items:center;justify-content:center;background:var(--accent);color:#fff;border:0;border-radius:12px;padding:16px 28px;font:inherit;font-weight:800;font-size:18px;line-height:1.2;cursor:pointer;margin-top:16px;min-height:52px;letter-spacing:-.01em;width:100%;box-sizing:border-box}
+@media(min-width:721px){.af button.cta-btn{width:auto;min-width:280px}}
+.af button.ghost{background:transparent;color:var(--accent);border:1px solid var(--border);margin-left:8px;width:auto;font-size:14px;font-weight:700;padding:10px 14px;min-height:0}
+.af button.danger{background:transparent;color:#b42318;border:1px solid var(--border);width:auto;font-size:14px;font-weight:700;padding:10px 14px;min-height:0}
+.af .filters{margin-top:28px;padding-top:8px;border-top:1px solid var(--border)}
 .hp{position:absolute;left:-5000px;height:0;overflow:hidden}.err{background:#fef3f2;border:1px solid #fecdca;color:#b42318;border-radius:10px;padding:10px 14px;margin:12px 0}
 .ok{background:var(--greenbg);color:var(--green);border-radius:10px;padding:12px 14px;margin:12px 0}
 `;
@@ -257,11 +260,16 @@ function formBody(env, { mode, v, token, ts, error, notice }) {
   const manage = mode === "manage";
   const c = v || { keywords: [], depts: [], levels: [], workplace: "any", locations: [], include_remote: 0 };
   const pa = postalAddress(env);
+  const submitBtn = `<button class="cta-btn" type="submit">${manage ? "Save changes" : "Create my alert"}</button>`;
   return `<div class="af prose"><h1>${manage ? "Manage your job alert" : "Get job alerts by email"}</h1>
-<p class="lede">${manage ? "Change what you get, or stop the alerts." : "Tell us what you are looking for. We email you a daily digest on days when new matching startup jobs appear. Free."}</p>
 ${error ? `<div class="err" role="alert">${esc(error)}</div>` : ""}${notice ? `<div class="ok">${esc(notice)}</div>` : ""}
 <form method="post" action="${manage ? "/api/alerts/update" : "/api/alerts/subscribe"}" autocomplete="on">
-${manage ? `<input type="hidden" name="t" value="${esc(token)}">` : `<label class="f" for="email">Email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="${esc(c.email || "")}" placeholder="you@example.com">`}
+${manage ? `<input type="hidden" name="t" value="${esc(token)}">` : `<label class="f" for="email" style="margin-top:8px">Email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="${esc(c.email || "")}" placeholder="you@example.com">`}
+${manage ? "" : `<input type="hidden" name="ts" value="${esc(ts)}"><div class="opts" style="margin-top:14px"><label><input type="checkbox" name="consent" value="1" required> I want to receive Startboard job alert emails at this address.</label></div>`}
+${submitBtn}
+<div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+<div class="filters">
+<p class="hint" style="margin:0 0 4px">Optional: narrow what you get. Leave these blank to get all new jobs. Free daily digest, only on days with new matches.</p>
 <label class="f" for="keywords">Keywords <small>(optional, up to 5, separated by commas)</small></label>
 <input id="keywords" name="keywords" type="text" maxlength="200" value="${esc((c.keywords || []).join(", "))}" placeholder="python, growth, customer success">
 <label class="f">Category <small>(optional, pick any)</small></label>${checks("depts", DEPTS, c.depts || [])}
@@ -270,11 +278,8 @@ ${manage ? `<input type="hidden" name="t" value="${esc(token)}">` : `<label clas
 <label class="f" for="locations">Location <small>(optional city or state, up to 3, separated by commas)</small></label>
 <input id="locations" name="locations" type="text" maxlength="200" value="${esc((c.locations || []).join(", "))}" placeholder="Austin, CA, New York">
 <div class="opts" style="margin-top:8px"><label><input type="checkbox" name="include_remote" value="1"${c.include_remote ? " checked" : ""}> Also include remote jobs</label></div>
-<p class="hint" style="margin-top:14px">Frequency: one daily digest, sent only on days with new matches. Leave everything blank to get all new jobs.</p>
-<div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
-${manage ? "" : `<input type="hidden" name="ts" value="${esc(ts)}">
-<div class="opts" style="margin-top:14px"><label><input type="checkbox" name="consent" value="1" required> I want to receive Startboard job alert emails at this address.</label></div>`}
-<button type="submit">${manage ? "Save changes" : "Create my alert"}</button>
+${submitBtn}
+</div>
 </form>
 ${manage ? `<form method="post" action="/api/alerts/unsubscribe" style="display:inline"><input type="hidden" name="t" value="${esc(token)}"><button class="ghost" type="submit">Unsubscribe</button></form>
 <form method="post" action="/api/alerts/delete" style="display:inline" onsubmit="return confirm('Delete your alert and your email address from Startboard?')"><input type="hidden" name="t" value="${esc(token)}"><button class="danger" type="submit">Delete my data</button></form>` : ""}
