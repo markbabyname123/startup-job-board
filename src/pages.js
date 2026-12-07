@@ -34,6 +34,12 @@ footer h4{margin:0 0 8px;color:var(--ink);font-size:13px;text-transform:uppercas
 footer a{display:block;margin:0 0 6px;color:var(--muted)}
 nav a{margin-left:12px}
 @media(max-width:720px){nav a{margin-left:8px;font-size:13px}}
+.cta{border:1px solid var(--border);background:var(--soft);border-radius:16px;padding:18px 20px;margin:16px 0}
+.cta strong{display:block;font-size:18px;line-height:1.3}
+.cta .meta{display:block;margin:6px 0 14px;font-size:14px}
+a.cta-btn{display:inline-flex;align-items:center;justify-content:center;background:var(--accent);color:#fff;padding:16px 28px;border-radius:12px;font-weight:800;font-size:18px;line-height:1.2;text-decoration:none;min-height:52px;letter-spacing:-.01em}
+a.cta-btn:hover{filter:brightness(1.07);text-decoration:none;color:#fff}
+@media(max-width:720px){a.cta-btn{display:flex;width:100%;padding:18px 22px}}
 `;
 
 export function layout({ title, description, path, robots, jsonLd, body, canonical }) {

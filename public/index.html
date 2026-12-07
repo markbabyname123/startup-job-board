@@ -85,9 +85,11 @@
   .hero h1{font-size:clamp(32px,5vw,52px);line-height:1.02;letter-spacing:-.035em;margin:0;font-weight:800;max-width:760px}
   .hero h1 span{color:var(--accent)}
   .hero p.lede{margin:14px 0 0;font-size:17px;color:var(--muted);max-width:640px;line-height:1.55}
-  .cta-alert{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-top:18px;padding:14px 16px;border:1px solid var(--border);background:var(--accent-soft);border-radius:14px;max-width:760px}
-  .cta-alert strong{display:block;font-size:15.5px}
-  .cta-alert-meta{display:block;margin-top:2px;font-size:13px;color:var(--muted);font-weight:500}
+  .cta-alert{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 18px;margin-top:18px;padding:18px 20px;border:1px solid var(--border);background:var(--accent-soft);border-radius:16px;max-width:760px}
+  .cta-alert strong{display:block;font-size:18px;line-height:1.3}
+  .cta-alert-meta{display:block;margin-top:4px;font-size:14px;color:var(--muted);font-weight:500}
+  .cta-alert .cta-btn{font-size:18px;font-weight:800;padding:16px 28px;border-radius:12px;min-height:52px;letter-spacing:-.01em;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+  @media(max-width:720px){.cta-alert{flex-direction:column;align-items:stretch}.cta-alert .cta-btn{width:100%;padding:18px 22px}}
   .hero-stats{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:18px;font-size:13.5px;color:var(--muted);align-items:center}
   .hero-stats strong{color:var(--ink)}
   .sync-pill{display:inline-flex;align-items:center;gap:8px;background:var(--green-bg);border:1px solid var(--green-border);color:var(--green);font-weight:700;font-size:12.5px;padding:6px 10px;border-radius:999px}
@@ -274,7 +276,7 @@
           <strong>Get new startup jobs by email — free.</strong>
           <span class="cta-alert-meta">One daily digest on days with new matches. Confirm by email; unsubscribe any time.</span>
         </div>
-        <a class="btn btn-primary" href="/alerts?src=home">Create a free job alert</a>
+        <a class="btn btn-primary cta-btn" href="/alerts?src=home">Create a free job alert</a>
       </div>
       <div class="hero-stats">
         <span><strong id="statJobs">—</strong> open roles</span>
@@ -586,7 +588,15 @@ function renderJobs(){
   if(loadingEl) loadingEl.hidden = true;
   var list = getFiltered();
   var total = list.length;
-  document.getElementById("resultCount").textContent = total===0 ? "" : "· "+total+" role"+(total===1?"":"s")+(state.company ? " at "+state.company : "");
+  var rc = "";
+  if(total>0){
+    if(!state.company && !state.q && !state.loc && !state.savedOnly && Object.keys(state.filters||{}).length===0 && !state.stage && TOTAL_OPEN && total<TOTAL_OPEN){
+      rc = "· Showing the latest "+fmtN(total)+" of "+fmtN(TOTAL_OPEN)+" open roles";
+    } else {
+      rc = "· "+fmtN(total)+" role"+(total===1?"":"s")+(state.company ? " at "+state.company : "");
+    }
+  }
+  document.getElementById("resultCount").textContent = rc;
   if(emptyEl){
     emptyEl.hidden = total!==0;
     var title = document.getElementById("emptyTitle");
@@ -617,11 +627,12 @@ function renderJobs(){
       + '</article>';
   }).join("");
   document.getElementById("jobList").innerHTML = html;
-  // stats
-  document.getElementById("statJobs").textContent = JOBS.length;
+  // stats — headline numbers are the full official open catalog (not the capped homepage list)
   var companies = {}; JOBS.forEach(function(j){ companies[j.company]=1; });
-  document.getElementById("statCompanies").textContent = Object.keys(companies).length;
-  document.getElementById("statRemote").textContent = JOBS.filter(function(j){ return j.workplace==="Remote"; }).length + " of " + JOBS.length;
+  document.getElementById("statJobs").textContent = fmtN(headlineJobs());
+  document.getElementById("statCompanies").textContent = fmtN(TOTAL_COMPANIES || Object.keys(companies).length);
+  var remoteN = TOTAL_REMOTE || JOBS.filter(function(j){ return j.workplace==="Remote"; }).length;
+  document.getElementById("statRemote").textContent = fmtN(remoteN) + " of " + fmtN(headlineJobs());
   // wire rows
   document.querySelectorAll("[data-open-job]").forEach(function(row){
     row.addEventListener("click", function(e){
@@ -855,21 +866,28 @@ function parseFeed(f, data){
 }
 
 var usedServerSnapshot = false;
+var TOTAL_OPEN=0, TOTAL_COMPANIES=0, TOTAL_REMOTE=0;
+function fmtN(n){ n=Number(n||0); return n.toLocaleString("en-US"); }
+function headlineJobs(){ return TOTAL_OPEN || JOBS.length; }
+function applyBoardStats(st){ if(!st) return; if(st.totalOpen) TOTAL_OPEN=Number(st.totalOpen); if(st.totalCompanies) TOTAL_COMPANIES=Number(st.totalCompanies); if(st.totalRemote) TOTAL_REMOTE=Number(st.totalRemote); }
+
 var CORE_LIVE_COMPANIES = {"Stripe":1,"Notion":1,"Airtable":1,"Discord":1,"OpenAI":1,"Anthropic":1,"Ramp":1,"Linear":1,"Perplexity":1,"Harvey":1,"Mercury":1,"Gusto":1};
 function applySnapshot(data, kind){
   if(!data || !data.jobs || !data.jobs.length) return false;
   JOBS = data.jobs.map(function(j,i){
     return {id:i+1, title:j.title, company:j.company, companySlug:j.companySlug||"", slug:j.slug||"", location:j.location, workplace:j.workplace||"Hybrid", type:j.type||"Full-time", dept:j.dept||"Operations", level:j.level||"Mid", salMin:j.salMin||null, salMax:j.salMax||null, salText:j.salText||"", days:typeof j.days==="number"?j.days:0, isNew:!!j.isNew || (j.days<=7), featured:false, skills:[], desc:j.desc||"", applyUrl:j.applyUrl||"", source:j.source||"", sourceKind:j.sourceKind||"", stage:j.stage||null, status:j.status||"open"};
   });
+  applyBoardStats(data);
   var when = data.generatedAtEt || data.generatedAt || nowEtLabel();
+  var n = fmtN(headlineJobs());
   if(kind==="live"){
-    document.getElementById("syncText").textContent = "Live · "+JOBS.length+" USA roles";
-    document.getElementById("statUpdated").textContent = "Live sync "+when+" · "+JOBS.length+" roles";
+    document.getElementById("syncText").textContent = "Live · "+n+" official USA roles";
+    document.getElementById("statUpdated").textContent = "Live sync "+when+" · "+n+" open roles";
     document.getElementById("footUpdated").textContent = "Live sync: " + when;
   } else {
     usedServerSnapshot = true;
-    document.getElementById("syncText").textContent = "Server snapshot · "+JOBS.length+" official USA roles";
-    document.getElementById("statUpdated").textContent = "Updated "+when+" · "+JOBS.length+" roles";
+    document.getElementById("syncText").textContent = "Server snapshot · "+n+" official USA roles";
+    document.getElementById("statUpdated").textContent = "Updated "+when+" · "+n+" open roles";
     document.getElementById("footUpdated").textContent = "Server snapshot: " + when;
   }
   snapshotLoading = false;
@@ -904,8 +922,12 @@ function loadServerSnapshot(){
           if(pay){ j.salMin=pay.salMin; j.salMax=pay.salMax; j.salText=pay.salText; }
         });
       }
-      if(!applySnapshot(data, "snapshot")) throw new Error("empty snapshot");
-      return data;
+      return fetch("/stats.json", {cache:"no-store"}).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }).then(function(st){
+        if(st) applyBoardStats(st);
+        if(st && data){ data.totalOpen=data.totalOpen||st.totalOpen; data.totalCompanies=data.totalCompanies||st.totalCompanies; data.totalRemote=data.totalRemote||st.totalRemote; }
+        if(!applySnapshot(data, "snapshot")) throw new Error("empty snapshot");
+        return data;
+      });
     });
   }).catch(function(err){
     snapshotLoading = false;
@@ -927,8 +949,8 @@ function tryLiveSync(){
         return {id:0, title:lj.title, company:lj.company, companySlug:prev.companySlug||"", slug:prev.slug||"", location:lj.location, workplace:lj.workplace, type:"Full-time", dept:lj.dept, level:prev.level||"Mid", salMin:lj.salMin||prev.salMin||null, salMax:lj.salMax||prev.salMax||null, salText:lj.salText||prev.salText||"", days:lj.days, isNew:lj.days<=7, featured:false, skills:[], desc:lj.desc, applyUrl:lj.applyUrl||"", source:lj.company+" official feed", sourceKind:"ats", status:"open"};
       });
       JOBS = liveMapped.concat(others).map(function(j,i){ j.id=i+1; return j; });
-      document.getElementById("syncText").textContent = "Live · "+JOBS.length+" USA roles";
-      document.getElementById("statUpdated").textContent = "Live sync "+label+" · "+JOBS.length+" roles";
+      document.getElementById("syncText").textContent = "Live · "+fmtN(headlineJobs())+" official USA roles";
+      document.getElementById("statUpdated").textContent = "Live sync "+label+" · "+fmtN(headlineJobs())+" open roles";
       document.getElementById("footUpdated").textContent = "Live sync: " + label;
       COMPANIES = companiesFromJobs();
       renderSpotlight(); renderDirectory(); renderJobs(); renderRoles();

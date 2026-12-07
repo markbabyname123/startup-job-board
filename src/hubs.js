@@ -213,10 +213,10 @@ export function alertCta({ label, dept, loc, remote, kw } = {}) {
   if (kw) q.set("kw", kw);
   q.set("src", "hub");
   const href = "/alerts?" + q.toString();
-  return `<div class="cta" style="border:1px solid var(--border);background:var(--soft);border-radius:14px;padding:16px 18px;margin:16px 0">
+  return `<div class="cta">
     <strong>Get new ${htmlEscape(label || "startup")} jobs by email — free.</strong>
-    <span class="meta" style="display:block;margin:4px 0 10px">One daily digest on days with new matches. Confirm by email; unsubscribe any time.</span>
-    <a href="${htmlEscape(href)}" style="display:inline-block;background:var(--accent);color:#fff;padding:9px 16px;border-radius:10px;font-weight:700;text-decoration:none">Create a free job alert</a>
+    <span class="meta">One daily digest on days with new matches. Confirm by email; unsubscribe any time.</span>
+    <a class="cta-btn" href="${htmlEscape(href)}">Create a free job alert</a>
   </div>`;
 }
 

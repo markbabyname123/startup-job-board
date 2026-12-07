@@ -23,7 +23,7 @@ import { renderBlogIndex, renderBlogPost } from "./blog.js";
 import { renderLocationsHub, renderLocationPage, renderLocationRolePage } from "./locations.js";
 import { similarJobs, METROS, BLOG_POSTS, openLandingJobs } from "./filters.js";
 import { hubCandidates, planUnlock, applyRobots, renderStatePage, renderLegalPage, stateCounts, legalJobs } from "./hubs.js";
-import { isInternshipJob, isEntryLevelJob } from "./filters.js";
+import { isInternshipJob, isEntryLevelJob, isRemoteJob, openJobs } from "./filters.js";
 import { handleAlerts, runAlerts, buildAlertFeed, injectHomeLink, enabled as alertsEnabled, ALERT_CRON } from "./alerts.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120" };
@@ -153,11 +153,38 @@ function mergeJobRecord(slim, full) {
   return rec;
 }
 
+
+function catalogStats(jobs) {
+  const open = openJobs(jobs);
+  const cos = new Set();
+  let remote = 0;
+  for (const j of open) {
+    cos.add(j.companySlug || j.company || "");
+    if (isRemoteJob(j)) remote++;
+  }
+  return { totalOpen: open.length, totalCompanies: cos.size, totalRemote: remote };
+}
+
+function siteMetaPayload(snap, stats) {
+  const listed = (snap && snap.listed) || (snap && snap.jobs && snap.jobs.length) || 0;
+  const st = stats || { totalOpen: snap && (snap.totalOpen || snap.count) || listed, totalCompanies: (snap && snap.totalCompanies) || 0, totalRemote: (snap && snap.totalRemote) || 0 };
+  return {
+    generatedAt: snap.generatedAt,
+    generatedAtEt: snap.generatedAtEt,
+    count: st.totalOpen,
+    listed,
+    totalOpen: st.totalOpen,
+    totalCompanies: st.totalCompanies,
+    totalRemote: st.totalRemote,
+  };
+}
+
 async function writeHttpIndexes(env, snap, companyList, allForSitemap, opts = {}) {
   const pagesOnly = !!opts.pagesOnly;
   const et = snap.generatedAtEt || "";
   const snapJobs = snap.jobs || [];
-  if (!pagesOnly) await kvPut(env, "siteMeta", { generatedAt: snap.generatedAt, generatedAtEt: et, count: snap.count || snapJobs.length });
+  const stats0 = (snap.totalOpen != null) ? { totalOpen: snap.totalOpen, totalCompanies: snap.totalCompanies || 0, totalRemote: snap.totalRemote || 0 } : catalogStats(allForSitemap);
+  if (!pagesOnly) await kvPut(env, "siteMeta", siteMetaPayload(snap, stats0));
   if (!pagesOnly) {
   const index = {};
   for (const c of companyList || []) if (c && c.slug) index[c.slug] = c;
@@ -252,7 +279,7 @@ async function writeHttpIndexes(env, snap, companyList, allForSitemap, opts = {}
   }
 }
 
-const PAGE_RENDER_VERSION = "2026-12-07-cta-top";
+const PAGE_RENDER_VERSION = "2026-12-07-totals";
 const RAW_TTL_S = 8 * 3600;
 const PARSE_ACC_CAP = 220;
 const PARSE_MAX_TICKS = 60;
@@ -279,7 +306,7 @@ async function ensureHttpIndexes(env) {
   await env.BOARD.put("sitemap", sm);
   await writeHttpIndexes(env, snap, cat.companies || [], cat.jobs || [], { pagesOnly: true, plan });
   await env.BOARD.put("pageRenderVersion", PAGE_RENDER_VERSION);
-  await kvPut(env, "siteMeta", { generatedAt: snap.generatedAt, generatedAtEt: snap.generatedAtEt, count: snap.count || (snap.jobs || []).length });
+  await kvPut(env, "siteMeta", siteMetaPayload(snap, catalogStats(cat.jobs || [])));
   return { ok: true, built: true, pages: true };
 }
 
@@ -763,6 +790,7 @@ async function rebuildSnapshot(env, note) {
     }
   }
   open = dedupeJobs(sortNewest(open));
+  const stats = catalogStats(allForSitemap);
   if (open.length > MAX_SNAPSHOT) open = open.slice(0, MAX_SNAPSHOT);
   if (!open.length) {
     const prev = await kvJson(env, "snapshot", null);
@@ -777,7 +805,11 @@ async function rebuildSnapshot(env, note) {
   const snap = {
     generatedAt: isoDate(now),
     generatedAtEt: formatEt(now),
-    count: open.length,
+    count: stats.totalOpen,
+    listed: open.length,
+    totalOpen: stats.totalOpen,
+    totalCompanies: stats.totalCompanies,
+    totalRemote: stats.totalRemote,
     jobs: open.map(slimSnapshotJob),
     feeds: status,
     note: note || {},
@@ -855,6 +887,18 @@ async function handlePages(request, env) {
   const pre = await env.BOARD.get("page:" + path);
   if (pre) return new Response(pre, { headers: HTML_HEADERS });
 
+  if (path === "/stats.json") {
+    const sm = await kvJsonCached(env, "siteMeta", null) || {};
+    return json({
+      generatedAt: sm.generatedAt || null,
+      generatedAtEt: sm.generatedAtEt || "",
+      count: sm.totalOpen || sm.count || 0,
+      listed: sm.listed || 0,
+      totalOpen: sm.totalOpen || sm.count || 0,
+      totalCompanies: sm.totalCompanies || 0,
+      totalRemote: sm.totalRemote || 0,
+    });
+  }
   if (path === "/snapshot.json" || path === "/jobs.json") {
     // Serve the stored JSON string as-is to avoid a costly parse/stringify on every homepage load.
     const raw = await env.BOARD.get("snapshot");
@@ -963,7 +1007,7 @@ export default {
         try {
           const hit = await caches.default.match(cacheRequest(url));
           if (hit) {
-            if (path === "/sitemap.xml" || path === "/locations" || path === "/companies" || path.startsWith("/blog")) {
+            if (path === "/" || path === "/stats.json" || path === "/sitemap.xml" || path === "/locations" || path === "/companies" || path.startsWith("/blog")) {
               ctx.waitUntil(ensureHttpIndexes(env).catch((e) => console.log("ensureHttpIndexes " + String((e && e.message) || e).slice(0, 80).replace(/[^\w :.-]/g, ""))));
             }
             const headers = new Headers(hit.headers);
@@ -974,7 +1018,7 @@ export default {
       }
 
       const respond = async () => {
-        if (path === "/snapshot.json" || path === "/jobs.json" || path === "/salaries.json" || path === "/sitemap.xml" || path.startsWith("/companies") || path.startsWith("/roles") || path.startsWith("/jobs/") || path === "/sources" || path.startsWith("/guides") || path.startsWith("/industries") || path.startsWith("/funding") || path.startsWith("/blog") || path.startsWith("/locations")) {
+        if (path === "/stats.json" || path === "/snapshot.json" || path === "/jobs.json" || path === "/salaries.json" || path === "/sitemap.xml" || path.startsWith("/companies") || path.startsWith("/roles") || path.startsWith("/jobs/") || path === "/sources" || path.startsWith("/guides") || path.startsWith("/industries") || path.startsWith("/funding") || path.startsWith("/blog") || path.startsWith("/locations")) {
           const page = await handlePages(request, env);
           if (page) {
             if ((path === "/snapshot.json" || path === "/jobs.json") && page.status === 503) {
@@ -995,7 +1039,7 @@ export default {
       };
 
       const res = await respond();
-      if (path === "/sitemap.xml" || path === "/locations" || path === "/companies" || path.startsWith("/blog")) {
+      if (path === "/" || path === "/stats.json" || path === "/sitemap.xml" || path === "/locations" || path === "/companies" || path.startsWith("/blog")) {
         ctx.waitUntil(ensureHttpIndexes(env).catch((e) => console.log("ensureHttpIndexes " + String((e && e.message) || e).slice(0, 80).replace(/[^\w :.-]/g, ""))));
       }
       if (useCache && res && (res.status === 200 || res.status === 301 || res.status === 404)) {
