@@ -269,7 +269,7 @@ export const BLOG_POSTS = [
   { slug: "best-cities-for-startup-jobs-in-america", title: "Best Cities for Startup Jobs in America", date: "2026-12-01" },
   { slug: "highest-paying-startup-engineering-jobs", title: "Highest-Paying Startup Engineering Jobs", date: "2026-12-01", priority: true },
   { slug: "best-fintech-startups-to-work-for", title: "Best Fintech Startups to Work For", date: "2026-12-01" },
-  { slug: "startups-that-recently-raised-series-a-funding", title: "Startups That Recently Raised Series A Funding", date: "2026-12-01", priority: true },
+  { slug: "startups-that-recently-raised-series-a-funding", title: "Recently Funded Startups Hiring Now (Series A)", date: "2026-12-01", priority: true },
   { slug: "how-to-negotiate-startup-job-offers", title: "How to Negotiate Startup Job Offers", date: "2026-12-01" },
   { slug: "where-to-find-remote-ai-jobs", title: "Where to Find Remote AI Jobs", date: "2026-12-01", priority: true },
 ];

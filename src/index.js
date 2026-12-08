@@ -1,4 +1,6 @@
 import { FUNNEL_JS } from "./funnel-js.js";
+import { renderFundedHiringPage, mergeFundedData, FUNDED_DATA_KEY, FUNDED_PAGE_PATH } from "./funded.js";
+import { refreshFormD } from "./formd.js";
 import {
   SITE, UA, REDIRECT_HOSTS, CORE_FEEDS, AGGREGATORS, CORE_NAMES,
   CYCLE_MS, LOCK_MS, MAX_SCAN, MAX_LIVE_PER_SOURCE, MAX_SNAPSHOT,
@@ -397,7 +399,13 @@ async function writeHttpIndexes(env, snap, companyList, allForSitemap, opts = {}
     pages["/roles/" + slug] = renderRolePage(dept, list, et);
   }
   for (const p of BLOG_POSTS || []) {
-    const html = renderBlogPost(p.slug, jobs, et);
+    let html;
+    if (p.slug === "startups-that-recently-raised-series-a-funding") {
+      const fd = await kvJson(env, FUNDED_DATA_KEY, null).catch(() => null);
+      html = renderBlogPost(p.slug, jobs, et, { funded: mergeFundedData(fd) });
+    } else {
+      html = renderBlogPost(p.slug, jobs, et);
+    }
     if (html) pages["/blog/" + p.slug] = html;
   }
   // Location pages first and immediately, so a timeout cannot leave city+role
@@ -487,8 +495,21 @@ async function ensureHttpIndexes(env) {
 
 function cacheRequest(url) {
   const u = typeof url === "string" ? new URL(url) : url;
-  return new Request(SITE + u.pathname, { method: "GET" });
+  // cv busts the edge cache for specific paths after out-of-band data fixes (manual DRV Staffing listings).
+  return new Request(SITE + u.pathname + (EDGE_CACHE_BUST[u.pathname] || ""), { method: "GET" });
 }
+const EDGE_CACHE_BUST = {
+  "/jobs/confidential/litigation-paralegal-plaintiff-side-beverly-hills-drv00001": "?cv=20261207manual",
+  "/jobs/confidential/residential-real-estate-attorney-transactional-new-york-drv00002": "?cv=20261207manual",
+  "/jobs/confidential/employment-law-attorney-plaintiff-side-los-angeles-drv00003": "?cv=20261207manual",
+  "/jobs/confidential/employment-law-attorney-plaintiff-side-san-diego-drv00004": "?cv=20261207manual",
+  // Funded-and-hiring page rewrite and thin-page noindex on empty funding siblings.
+  "/blog/startups-that-recently-raised-series-a-funding": "?cv=20261207funded2",
+  "/funding/newly-funded-hiring": "?cv=20261207funded2",
+  "/funding/backed-by-major-vc": "?cv=20261207funded2",
+  "/funding/emerging-american-startups": "?cv=20261207funded2",
+  "/sitemap-core.xml": "?cv=20261207funded2",
+};
 
 function canUseEdgeCache(request, path) {
   return request.method === "GET" && !path.startsWith("/alerts") && !path.startsWith("/api/") && path !== "/stats.json" && path !== "/snapshot.json" && path !== "/jobs.json";
@@ -888,7 +909,8 @@ async function commitSource(env, key, bucketName, jobs, info) {
 
 
 async function listPackKeys(env) {
-  const keys = ["jobs:core", "jobs:agg"];
+  // jobs:manual holds hand-added listings (DRV Staffing confidential searches). First so they lead hub lists.
+  const keys = ["jobs:manual", "jobs:core", "jobs:agg"];
   const reg = await getRegistry(env);
   let maxB = 0;
   for (const c of reg.companies || []) {
@@ -1057,9 +1079,43 @@ async function jobsForCompany(env, entry, slug) {
   return (fallback || []).filter((j) => (j.companySlug || companySlug(j.company)) === slug || j.company === entry.company);
 }
 
+async function renderFundedHiringLive(env) {
+  try {
+    const [kvData, companyIndex, sm] = await Promise.all([
+      kvJson(env, FUNDED_DATA_KEY, null),
+      kvJsonCached(env, "companyIndex", {}),
+      kvJsonCached(env, "siteMeta", null),
+    ]);
+    const data = mergeFundedData(kvData);
+    const slugs = [...new Set([...(data.seriesA || []), ...(data.formD || [])].map((r) => r.slug).filter(Boolean))];
+    const shardKeys = [...new Set(slugs.map((s) => jobShardKey(s)))];
+    const shards = await Promise.all(shardKeys.map((k) => kvJsonCached(env, k, [])));
+    const want = new Set(slugs);
+    const jobs = [];
+    for (const arr of shards) {
+      for (const j of arr || []) {
+        const cs = j.companySlug || companySlug(j.company);
+        if (want.has(cs)) jobs.push({ ...j, companySlug: cs });
+      }
+    }
+    return renderFundedHiringPage(jobs, data, (sm && sm.generatedAtEt) || "");
+  } catch (e) {
+    console.log("funded page " + String((e && e.message) || e).slice(0, 80).replace(/[^\w :.-]/g, ""));
+    return null;
+  }
+}
+
 async function handlePages(request, env) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
+
+  // Funded-and-hiring blog page is rendered per request from the job shards of the
+  // listed companies plus the funding records in KV, so it never depends on the
+  // background prerender finishing.
+  if (path === FUNDED_PAGE_PATH) {
+    const html = await renderFundedHiringLive(env);
+    if (html) return new Response(html, { headers: HTML_HEADERS });
+  }
 
   const pre = await env.BOARD.get("page:" + path);
   if (pre) return new Response(pre, { headers: HTML_HEADERS });
@@ -1179,6 +1235,20 @@ function layout404() {
   return `<!doctype html><html lang="en-US"><head><meta charset="utf-8"><title>Not found — Startup Jobs USA</title><meta name="robots" content="noindex"></head><body><p>That job or page is not in the archive. <a href="/">Back to Startup Jobs USA</a>.</p></body></html>`;
 }
 
+
+// Amplitude (Dec 7, 2026): add the self-hosted Amplitude script to every HTML page, including pages served from the edge cache.
+const AMP_TAG = '<script src="/amplitude.js" defer></script>';
+function ampInject(res) {
+  try {
+    if (!res || res.status !== 200 || !/text\/html/i.test(res.headers.get("content-type") || "")) return res;
+    let seen = false;
+    return new HTMLRewriter()
+      .on('script[src="/amplitude.js"]', { element() { seen = true; } })
+      .on("head", { element(e) { e.onEndTag((end) => { if (!seen) end.before(AMP_TAG, { html: true }); }); } })
+      .transform(res);
+  } catch (e) { return res; }
+}
+
 export default {
   async fetch(request, env, ctx) {
     try {
@@ -1218,7 +1288,7 @@ export default {
             }
             const headers = new Headers(hit.headers);
             headers.set("x-startboard-cache", "hit");
-            return new Response(hit.body, { status: hit.status, headers });
+            return ampInject(new Response(hit.body, { status: hit.status, headers }));
           }
         } catch (e) { /* Cache API may be unavailable on workers.dev */ }
       }
@@ -1258,7 +1328,7 @@ export default {
           ctx.waitUntil(caches.default.put(cacheRequest(url), stored).catch(() => {}));
         } catch (e) { /* ignore cache write failures */ }
       }
-      return res;
+      return ampInject(res);
     } catch (e) {
       return new Response("Error", { status: 500 });
     }
@@ -1271,6 +1341,7 @@ export default {
     if (env.ALERTS_ONLY === "1") return;
     const result = await processOne(env);
     ctx.waitUntil(ensureHttpIndexes(env).catch((e) => console.log("ensureHttpIndexes " + String((e && e.message) || e).slice(0, 80).replace(/[^\w :.-]/g, ""))));
+    ctx.waitUntil(refreshFormD(env).catch((e) => console.log("formd refresh " + String((e && e.message) || e).slice(0, 80).replace(/[^\w :.-]/g, ""))));
     ctx.waitUntil(Promise.resolve(result));
   },
 };

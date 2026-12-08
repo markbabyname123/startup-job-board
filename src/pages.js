@@ -1,7 +1,7 @@
 import { SITE, htmlEscape, slugify, companySlug, DEPT_SLUGS, allowsJobPostingSchema, careersUrl, formatEt, isSubstantialDesc, stripHtml } from "./board.js";
 import { alertCta, hubFacts, sectorNote, legalJobs, HUB_MIN_OPEN } from "./hubs.js";
 import { jobPostingLd, cleanCompany, postedIso, humanizeSlug, renderableDesc, plausibleSalary } from "./jobld.js";
-import { METROS, jobsInMetro, jobsInMetroDept, COMBO_MIN_OPEN, openJobs, isSeriesA, isEntryLevelJob, isInternshipJob, hasAiSignal, isEngineeringRole, hasFintechSignal, isRemoteJob, isPmRole } from "./filters.js";
+import { METROS, jobsInMetro, jobsInMetroDept, COMBO_MIN_OPEN, openJobs, isSeriesA, isEntryLevelJob, isInternshipJob, hasAiSignal, isEngineeringRole, hasFintechSignal, isRemoteJob, isPmRole, groupCompanies, isEarlyStage, statedBacker } from "./filters.js";
 
 const CSS = `
 :root{--bg:#fff;--ink:#0b1220;--muted:#667085;--border:#e6e8ec;--accent:#1d4ed8;--soft:#eff4ff;--green:#067647;--greenbg:#ecfdf3;--warn:#b54708;--warnbg:#fffaeb}
@@ -66,6 +66,7 @@ ${robotsTag}
 <style>${CSS}</style>
 ${ld}
 <script src="/alert-attr.js"></script>
+<script src="/amplitude.js" defer></script>
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-44W73Y28SY"></script>
 <script>
   window.dataLayer = window.dataLayer || [];
@@ -219,20 +220,23 @@ export function renderCompanyPage(companyRaw, jobs, generatedAtEt, opts = {}) {
   const deptLine = Object.entries(depts).sort((a, b) => b[1] - a[1]).map(([d, c]) => `${htmlEscape(d)} (${c})`).join(" · ");
   const remoteN = open.filter(isRemoteJob).length;
   const newest = open[0] ? String(open[0].publishedAt || open[0].firstSeen || "").slice(0, 10) : "";
+  const manualCo = jobs.length > 0 && jobs.every((j) => j && j.manual);
   const trail = [{ name: "Home", path: "/" }, { name: "Companies", path: "/companies" }, { name: company, path }];
-  const lede = n
+  const lede = n && manualCo
+    ? `${htmlEscape(company)} searches by DRV Staffing: <strong>${n}</strong> open job${n === 1 ? "" : "s"} in the USA. The hiring organization is not named. Updated ${htmlEscape(generatedAtEt || "daily")}.`
+    : n
     ? `${htmlEscape(company)} has <strong>${n}</strong> open job${n === 1 ? "" : "s"} in the USA${remoteN ? `, ${remoteN} of them remote` : ""}, from its official hiring board. ${deptLine ? `Teams hiring: ${deptLine}.` : ""} ${newest ? `Newest posting: ${htmlEscape(newest)}.` : ""} Updated ${htmlEscape(generatedAtEt || "daily")}.`
     : `${htmlEscape(company)} has no open USA roles in our latest check (updated ${htmlEscape(generatedAtEt || "daily")}). Past postings are kept below for reference.`;
   const body = `${crumbsHtml(trail)}
-    <h1>${htmlEscape(company)} Jobs${n ? ` — ${n} Open Role${n === 1 ? "" : "s"}` : ""}</h1>
+    <h1>${htmlEscape(company)} Jobs${n ? `${manualCo ? ", " : " — "}${n} Open Role${n === 1 ? "" : "s"}` : ""}</h1>
     <p class="lede">${lede}</p>
     ${alertCta({ label: "startup", kw: company })}
     ${n ? hubFacts(open, { showDepts: true, showCities: true }) : ""}
-    <p class="meta"><a href="${htmlEscape(careers)}" rel="noopener nofollow">${htmlEscape(company)} official careers page</a></p>
+    ${manualCo ? "" : `<p class="meta"><a href="${htmlEscape(careers)}" rel="noopener nofollow">${htmlEscape(company)} official careers page</a></p>`}
     ${jobs.some((j) => isSeriesA(j.stage)) ? `<p class="meta">A source labels this company Series A. See <a href="/blog/startups-that-recently-raised-series-a-funding">startups that recently raised Series A funding</a>.</p>` : ""}
     <h2>Open jobs at ${htmlEscape(company)}</h2>${n ? open.map(jobCard).join("") : `<p>No open roles right now. <a href="/alerts" data-alert-src="company" data-alert-kw="${htmlEscape(company)}">Get an email when ${htmlEscape(company)} posts a new job</a>, or browse <a href="/">all open startup jobs</a>.</p>`}
     ${closed.length ? `<h2>Past ${htmlEscape(company)} jobs (no longer accepting applications)</h2>${closed.slice(0, 30).map(jobCard).join("")}${closed.length > 30 ? `<p class="meta">Showing the 30 most recent of ${closed.length} past postings.</p>` : ""}` : ""}
-    <p class="meta">Every listing links to ${htmlEscape(company)}'s official posting. Startup Jobs USA never takes applications or fees.</p>`;
+    ${manualCo ? `<p class="meta">To apply, contact <strong>Daniel Vahab</strong>, President, DRV Staffing, <a href="mailto:daniel@drvstaffing.com">daniel@drvstaffing.com</a>, 561-414-9715. Startup Jobs USA never takes applications or fees.</p>` : `<p class="meta">Every listing links to ${htmlEscape(company)}'s official posting. Startup Jobs USA never takes applications or fees.</p>`}`;
   const org = { "@context": "https://schema.org", "@type": "Organization", name: company, url: careers };
   return layout({
     title: n ? `${company} Jobs: ${n} Open Role${n === 1 ? "" : "s"} (Hiring Now) | Startup Jobs USA` : `${company} Jobs (No Open Roles Right Now) | Startup Jobs USA`,
@@ -321,6 +325,11 @@ export function renderJobPage(job, allForCompany, related, opts = {}) {
   const closed = job.status === "closed";
   const company = cleanCompany(opts.companyName || job.company, job.companySlug);
   const cslug = job.companySlug;
+  // Manual DRV Staffing listings: no "official posting" apply button; show Daniel's contact line instead.
+  const manual = !!job.manual;
+  const contactHtml = manual
+    ? `<strong>${htmlEscape(job.contactName || "Daniel Vahab")}</strong>, ${htmlEscape(job.contactTitle || "President")}, ${htmlEscape(job.contactCompany || "DRV Staffing")}, <a href="mailto:${htmlEscape(job.contactEmail || "daniel@drvstaffing.com")}">${htmlEscape(job.contactEmail || "daniel@drvstaffing.com")}</a>, <a href="tel:${htmlEscape(String(job.contactPhone || "561-414-9715").replace(/\D/g, ""))}">${htmlEscape(job.contactPhone || "561-414-9715")}</a>`
+    : "";
   const path = `/jobs/${cslug}/${job.slug}`;
   const loc = job.location || (job.workplace === "Remote" ? "Remote (US)" : "United States");
   const postedIsoStr = postedIso(job);
@@ -334,9 +343,13 @@ export function renderJobPage(job, allForCompany, related, opts = {}) {
   const pay = sal ? (job.salText && /\d/.test(job.salText) && /[–-]|to/.test(job.salText) ? job.salText : `$${Math.round(sal.min / 1000)}k–$${Math.round(sal.max / 1000)}k`) : "";
   const title = closed
     ? `${job.title} at ${company} (No Longer Accepting Applications) | Startup Jobs USA`
+    : manual
+    ? `${job.title} at ${company}, ${loc.split(/[;|]/)[0].trim()}${pay ? ", " + pay : ""} | Startup Jobs USA`
     : `${job.title} at ${company} — ${loc.split(/[;|]/)[0].trim()}${pay ? " · " + pay : ""} | Startup Jobs USA`;
   const description = closed
     ? `${company} is no longer accepting applications for ${job.title}. See similar open ${job.dept || "startup"} jobs and ${company}'s current openings.`
+    : manual
+    ? `${company} search: ${job.title} (${loc.split(/[;|]/)[0].trim()}).${pay ? " Pay: " + pay + "." : ""} Posted ${posted || "recently"}. Contact ${job.contactName || "Daniel Vahab"}, ${job.contactTitle || "President"}, ${job.contactCompany || "DRV Staffing"}.`
     : `${company} is hiring a ${job.title} (${loc.split(/[;|]/)[0].trim()}).${pay ? " Pay: " + pay + " (stated)." : ""} Posted ${posted || "recently"}. Apply on the official posting.`;
 
   const { ld } = closed ? { ld: null } : jobPostingLd(job, { descHtml: fullHtml, company });
@@ -344,7 +357,10 @@ export function renderJobPage(job, allForCompany, related, opts = {}) {
   const picks = poolPicks(job, opts.simPool, 6);
   const relatedSame = (related || []).filter((j) => (j.status || "open") === "open" && j.slug !== job.slug).slice(0, 4);
 
-  const applyBlock = closed
+  const applyBlock = manual && !closed
+    ? `<div class="apply-box"><p><strong>How to apply:</strong> Contact ${contactHtml}.</p>
+       <p class="meta">This is a confidential search by DRV Staffing. Startup Jobs USA does not collect applications or charge anything.</p></div>`
+    : closed
     ? `<div class="notice" role="status"><strong>No longer accepting applications.</strong> This ${htmlEscape(company)} role left the employer's official hiring feed${job.closedAt ? ` on ${htmlEscape(fmtDate(job.closedAt))}` : ""}. It was first seen ${htmlEscape(fmtDate(job.firstSeen) || "—")} and last seen ${htmlEscape(last || "—")}. Do not apply here; browse the similar open roles below or ${htmlEscape(company)}'s current openings.</div>`
     : `<div class="apply-box"><a class="cta-btn" href="${htmlEscape(applyUrl)}" rel="noopener nofollow" target="_blank">${htmlEscape(applyLabel)}</a>
        <p class="meta">You apply directly with ${htmlEscape(company)}. Startup Jobs USA does not collect applications or charge anything.</p></div>`;
@@ -393,11 +409,11 @@ export function renderJobPage(job, allForCompany, related, opts = {}) {
     ${applyBlock}
     ${closed ? similarHtml + moreCo : ""}
     ${descBlock}
-    ${closed ? "" : `<h2>How to apply</h2><p>Apply on ${htmlEscape(company)}'s official posting. Always confirm pay, location, and eligibility there.</p><p><a class="btn" href="${htmlEscape(applyUrl)}" rel="noopener nofollow" target="_blank">${htmlEscape(applyLabel)}</a></p>`}
+    ${closed ? "" : manual ? `<h2>How to apply</h2><p>Contact ${contactHtml}.</p>` : `<h2>How to apply</h2><p>Apply on ${htmlEscape(company)}'s official posting. Always confirm pay, location, and eligibility there.</p><p><a class="btn" href="${htmlEscape(applyUrl)}" rel="noopener nofollow" target="_blank">${htmlEscape(applyLabel)}</a></p>`}
     ${alertCta({ label: job.dept ? String(job.dept).toLowerCase() : "startup", dept: job.dept || "", remote: job.workplace === "Remote" })}
     ${closed ? "" : similarHtml + moreCo}
     <p class="meta">Browse: ${browse.join(" · ")}</p>
-    <p class="disclaimer">Facts on this page come from ${htmlEscape(company)}'s official posting (${htmlEscape(job.source || "")}). We do not invent salary, location, or requirements.</p>`;
+    ${manual ? `<p class="disclaimer">This is a confidential search conducted by DRV Staffing. The hiring organization is not named. We do not invent salary, location, or requirements.</p>` : `<p class="disclaimer">Facts on this page come from ${htmlEscape(company)}'s official posting (${htmlEscape(job.source || "")}). We do not invent salary, location, or requirements.</p>`}`;
 
   return layout({
     title, description, path,
@@ -454,6 +470,8 @@ export function renderSourcesPage() {
   });
 }
 
+const FUNDING_WELL_KNOWN = new Set(["Stripe","Notion","Airtable","Discord","OpenAI","Anthropic","Ramp","Linear","Perplexity","Harvey","Mercury","Gusto"]);
+
 export function buildSitemap(openHomeLastmod, companies, jobs, plan = null) {
   const urls = [];
   const add = (loc, lastmod, changefreq, priority) => {
@@ -476,9 +494,11 @@ export function buildSitemap(openHomeLastmod, companies, jobs, plan = null) {
   if (open.filter(isPmRole).length) add("/industries/product-management-careers", openHomeLastmod, "daily", "0.7");
   add("/funding", openHomeLastmod, "daily", "0.7");
   add("/funding/raised-this-month", openHomeLastmod, "daily", "0.6");
-  add("/funding/newly-funded-hiring", openHomeLastmod, "daily", "0.7");
-  add("/funding/backed-by-major-vc", openHomeLastmod, "daily", "0.7");
-  add("/funding/emerging-american-startups", openHomeLastmod, "daily", "0.7");
+  // Thin-page rule for the funding siblings: fewer than 10 listed companies -> noindex and not in the sitemap.
+  const openCos = groupCompanies(open);
+  if (openCos.filter((c) => isEarlyStage(c.stage)).length >= 10) add("/funding/newly-funded-hiring", openHomeLastmod, "daily", "0.7");
+  if (openCos.filter((c) => statedBacker(c.stage)).length >= 10) add("/funding/backed-by-major-vc", openHomeLastmod, "daily", "0.7");
+  if (openCos.filter((c) => isEarlyStage(c.stage) && !FUNDING_WELL_KNOWN.has(c.company)).length >= 10) add("/funding/emerging-american-startups", openHomeLastmod, "daily", "0.7");
   add("/blog", openHomeLastmod, "weekly", "0.7");
   add("/blog/best-startups-to-work-for-in-america", openHomeLastmod, "weekly", "0.7");
   add("/blog/startup-jobs-that-pay-over-150k", openHomeLastmod, "daily", "0.7");

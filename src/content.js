@@ -279,6 +279,7 @@ export function renderNewlyFundedHiring(jobs, generatedAtEt) {
     ${listOrNote(matches.flatMap((c) => c.jobs).slice(0, 80), "No roles to show.")}
     ${moreLinks([{href:"/funding/raised-this-month",label:"Why we do not date raises"},{href:"/funding/emerging-american-startups",label:"Emerging startups"},{href:"/funding",label:"Funding hub"}])}`;
   return layout({
+    robots: matches.length < 10 ? "noindex,follow" : undefined,
     title: "Newly funded companies hiring (USA) — Startup Jobs USA",
     description: "Hiring US startups whose official sources state an early stage such as seed, Series A, or a YC batch, with an as-of date. No invented raise amounts.",
     path: "/funding/newly-funded-hiring",
@@ -297,6 +298,7 @@ export function renderMajorVcPage(jobs, generatedAtEt) {
     }).join("") || "<p>No YC batch labels are present in this snapshot.</p>"}</div>
     ${moreLinks([{href:"/funding/emerging-american-startups",label:"Emerging startups"},{href:"/sources",label:"Sources"}])}`;
   return layout({
+    robots: matches.length < 10 ? "noindex,follow" : undefined,
     title: "Startups backed by major venture capital firms — Startup Jobs USA",
     description: "Hiring US startups whose sources state a major backer. Today that list is YC-backed companies with a stated batch label.",
     path: "/funding/backed-by-major-vc",
@@ -315,6 +317,7 @@ export function renderEmergingPage(jobs, generatedAtEt) {
     <div class="grid">${matches.slice(0, 80).map(companyCard).join("") || "<p>No early-stage labels in this snapshot.</p>"}</div>
     ${moreLinks([{href:"/funding/newly-funded-hiring",label:"Early-stage hiring"},{href:"/companies",label:"All companies"},{href:"/blog/best-startups-to-work-for-in-america",label:"Startups hiring in America"}])}`;
   return layout({
+    robots: matches.length < 10 ? "noindex,follow" : undefined,
     title: "Emerging American startups to watch — Startup Jobs USA",
     description: "Early-stage US startups currently hiring, shown only with source-stated stage labels and live official jobs. Not a quality ranking.",
     path: "/funding/emerging-american-startups",

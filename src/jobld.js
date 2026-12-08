@@ -78,7 +78,13 @@ export function jobPostingLd(job, { nowMs = Date.now(), descHtml = "", company =
     addrs.push(a);
   }
   const seen = Date.parse(job.lastSeen || "") || nowMs;
-  const validThrough = new Date(Math.max(seen, nowMs) + VALID_FOR_DAYS * 86400000).toISOString();
+  let validThrough = new Date(Math.max(seen, nowMs) + VALID_FOR_DAYS * 86400000).toISOString();
+  // Manual listings can carry a fixed expiry (for example 60 days after posting).
+  if (job.manual && job.validThrough && Number.isFinite(Date.parse(job.validThrough))) validThrough = new Date(Date.parse(job.validThrough)).toISOString();
+  if (job.postalCode) {
+    for (const a of addrs) if (!a.postalCode) a.postalCode = String(job.postalCode);
+  }
+  const orgName = (job.manual && job.hiringOrgName) || company || job.company;
   const ld = {
     "@context": "https://schema.org/",
     "@type": "JobPosting",
@@ -87,7 +93,7 @@ export function jobPostingLd(job, { nowMs = Date.now(), descHtml = "", company =
     datePosted,
     validThrough,
     employmentType: employmentType(job.type),
-    hiringOrganization: { "@type": "Organization", name: company || job.company },
+    hiringOrganization: { "@type": "Organization", name: orgName },
     directApply: false,
     url: `${SITE}/jobs/${job.companySlug}/${job.slug}`,
     identifier: { "@type": "PropertyValue", name: company || job.company, value: String(job.id || job.slug) },

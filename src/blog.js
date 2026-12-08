@@ -6,6 +6,7 @@ import {
   countByMetro, BLOG_POSTS, isSalesRole,
 } from "./content.js";
 import { jobsInMetro } from "./filters.js";
+import { renderFundedHiringPage } from "./funded.js";
 
 function moreLinks(links) {
   return `<p class="meta">Related: ${links.map((l) => `<a href="${l.href}">${htmlEscape(l.label)}</a>`).join(" · ")}</p>`;
@@ -40,7 +41,7 @@ function article({ slug, title, description, generatedAtEt, intro, body }) {
   });
 }
 
-export function renderBlogPost(slug, jobs, generatedAtEt) {
+export function renderBlogPost(slug, jobs, generatedAtEt, extra = {}) {
   const open = openJobs(jobs);
   const map = {
     "best-startups-to-work-for-in-america": () => bestStartups(open, generatedAtEt),
@@ -51,7 +52,7 @@ export function renderBlogPost(slug, jobs, generatedAtEt) {
     "best-cities-for-startup-jobs-in-america": () => cities(open, generatedAtEt),
     "highest-paying-startup-engineering-jobs": () => engPay(open, generatedAtEt),
     "best-fintech-startups-to-work-for": () => fintech(open, generatedAtEt),
-    "startups-that-recently-raised-series-a-funding": () => seriesA(open, generatedAtEt),
+    "startups-that-recently-raised-series-a-funding": () => renderFundedHiringPage(jobs, extra.funded || null, generatedAtEt),
     "how-to-negotiate-startup-job-offers": () => negotiate(generatedAtEt),
     "where-to-find-remote-ai-jobs": () => remoteAi(open, generatedAtEt),
   };
