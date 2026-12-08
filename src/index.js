@@ -509,6 +509,9 @@ const EDGE_CACHE_BUST = {
   "/funding/backed-by-major-vc": "?cv=20261207funded2",
   "/funding/emerging-american-startups": "?cv=20261207funded2",
   "/sitemap-core.xml": "?cv=20261207funded2",
+  // cv bust for the hand-added DRV Staffing listing drv00005 (Dec 8, 2026).
+  "/jobs/confidential/miami-in-house-commercial-litigation-attorney-florida-remote-drv00005": "?cv=20261208drv5",
+  "/sitemap-jobs-3.xml": "?cv=20261208drv5",
 };
 
 function canUseEdgeCache(request, path) {
