@@ -512,6 +512,10 @@ const EDGE_CACHE_BUST = {
   // cv bust for the hand-added DRV Staffing listing drv00005 (Dec 8, 2026).
   "/jobs/confidential/miami-in-house-commercial-litigation-attorney-florida-remote-drv00005": "?cv=20261208drv5",
   "/sitemap-jobs-3.xml": "?cv=20261208drv5",
+  // cv bust for the hand-added DRV Staffing listing drv00006 (NYC employment law attorney, Dec 8, 2026).
+  "/jobs/confidential/employment-law-attorney-nyc-boutique-drv00006": "?cv=20261208drv6",
+  "/companies/confidential": "?cv=20261208drv6",
+  "/sitemap-jobs-2.xml": "?cv=20261208drv6",
 };
 
 function canUseEdgeCache(request, path) {
