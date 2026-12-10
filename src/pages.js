@@ -61,6 +61,7 @@ ${robotsTag}
 <meta property="og:description" content="${htmlEscape(description)}" />
 <meta property="og:url" content="${htmlEscape(can)}" />
 <meta property="og:type" content="website" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>${CSS}</style>
