@@ -16,6 +16,12 @@ crons = ["*/5 * * * *", "10,40 * * * *"]
 binding = "BOARD"
 id = "db56f2576c904179bcba8dbd37309bad"
 
+# Shared referral/reward ledger (same D1 as the other sites)
+[[d1_databases]]
+binding = "REFDB"
+database_name = "saas-referrals"
+database_id = "d9076414-9052-4415-980f-f1f1a885b5c5"
+
 # Email job alerts (see README "Job alerts"). Free D1 database.
 [[d1_databases]]
 binding = "DB"
@@ -23,6 +29,8 @@ database_name = "startboard-alerts"
 database_id = "751c3d31-ee37-4ddd-a213-33428795aa93"
 
 [vars]
+# Sign-up reward layer (src/referral.js). "false" = rewards ON (enabled Dec 12, 2026 for the Tremendous payout test); "true" or unset hides them. Payouts always need manual approval.
+REWARDS_OFF = "false"
 # Public form and homepage link are OFF until Daniel approves a sender (set to "1" to launch).
 ALERTS_ENABLED = "1"
 # "dryrun" writes would-be emails to D1 only. Switch to "resend" (or "brevo") once the provider secret is set.

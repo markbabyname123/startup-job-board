@@ -618,3 +618,13 @@ export async function runAlerts(env, opts = {}) {
   for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
   return { due: due.length, sent: sentCount, failed, noMatch: noMatch.length, deferred: due.length - outbound.length - noMatch.length };
 }
+
+// Used by the referral layer (src/referral.js): who is behind this confirm or manage link? Read-only.
+export async function rfSubscriberFor(env, kind, token) {
+  try {
+    if (!env.DB) return null;
+    const s = kind === "confirm" ? await subByHash(env, "confirm_hash", String(token || "")) : await subByManage(env, String(token || ""));
+    if (!s) return null;
+    return { email: s.email, status: s.status, manage: await manageToken(env, s.id) };
+  } catch (e) { return null; }
+}

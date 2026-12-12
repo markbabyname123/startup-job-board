@@ -29,6 +29,7 @@ import { metroMatches } from "./filters.js";
 import { cleanCompany, toSafeDesc } from "./jobld.js";
 import { isInternshipJob, isEntryLevelJob, isRemoteJob, openJobs } from "./filters.js";
 import { buildHomeFeatured, renderHome } from "./home.js";
+import { withReferral } from "./referral.js";
 import { handleAlerts, runAlerts, buildAlertFeed, injectHomeLink, enabled as alertsEnabled, ALERT_CRON } from "./alerts.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120" };
@@ -1274,7 +1275,7 @@ function ampInject(res) {
   } catch (e) { return res; }
 }
 
-export default {
+const __siteDefault = {
   async fetch(request, env, ctx) {
     try {
       const url = new URL(request.url);
@@ -1374,3 +1375,6 @@ export default {
     ctx.waitUntil(Promise.resolve(result));
   },
 };
+
+// Referral / sign-up reward layer (Dec 12, 2026). Off unless the REFDB binding exists; rewards only show while REWARDS_OFF="false".
+export default withReferral(__siteDefault);
