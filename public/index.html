@@ -269,8 +269,8 @@
   <div class="wrap">
     <!-- HERO -->
     <section class="hero">
-      <h1><span>Startup jobs USA</span></h1>
-      <p class="lede">Official US startup jobs and startup job postings, including remote-US roles. Updated daily from company career pages and public feeds. Every Apply link goes to the original posting.</p>
+      <h1 id="heroH1"><span>Startup jobs USA</span></h1>
+      <p class="lede" id="heroLede">Official US startup jobs and startup job postings, including remote-US roles. Updated daily from company career pages and public feeds. Every Apply link goes to the original posting.</p>
       <p class="lede"><a href="/blog/startups-that-recently-raised-series-a-funding">Startups that recently raised Series A funding</a>, listed when a source already in our data states the stage.</p>
       <div class="cta-alert" id="cta-home-alert">
         <div>
@@ -283,7 +283,7 @@
         <span><strong id="statJobs">—</strong> open roles</span>
         <span><strong id="statCompanies">—</strong> startups hiring</span>
         <span><strong id="statRemote">—</strong> remote-friendly</span>
-        <span class="mono" id="statUpdated">Snapshot Dec 1, 2026 · 9:32 AM ET</span>
+        <span class="mono" id="statUpdated">Updated daily</span>
       </div>
 
       <div class="search-shell" role="search">
@@ -353,7 +353,7 @@
 
     <div class="job-list" id="jobList"></div>
     <div class="empty" id="loadingState">
-      <h3>Loading official listings…</h3>
+      <h3>Refreshing official listings…</h3>
       <p>Fetching the latest USA snapshot from official employer boards and attributed feeds.</p>
     </div>
     <div class="empty" id="emptyState" hidden>
@@ -416,7 +416,7 @@
       <div class="foot-brand">
         <a class="brand" href="#top"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z" stroke="currentColor" stroke-width="1.8"/><path d="M3 7l9 5 9-5M12 12v10" stroke="currentColor" stroke-width="1.8"/></svg></span>Startup Jobs <em>USA</em></a>
         <p>USA jobs from official startup career pages and public feeds that allow reuse. Updated daily. Every listing links back to the original posting.</p>
-        <p class="mono" style="font-size:12px" id="footUpdated">Official snapshot: Dec 1, 2026 · 9:32 AM ET</p>
+        <p class="mono" style="font-size:12px" id="footUpdated">Official snapshot: updated daily</p>
       </div>
       <div><h4>Job Seekers</h4><a href="#jobs">Browse Jobs</a><a href="/companies">All Companies</a><a href="/roles">Jobs by Role</a><a href="/blog/startups-that-recently-raised-series-a-funding">Startups that recently raised Series A funding</a><a href="/blog/startup-jobs-that-pay-over-150k">Salary $150k+ (stated)</a><a href="/locations/remote">Remote Jobs</a><a href="/guides/startup-internships">Internships</a><a href="/guides/startup-jobs-with-no-experience">No experience</a></div>
       <div><h4>Browse</h4><a href="/roles/engineering">Engineering</a><a href="/roles/product">Product</a><a href="/locations/new-york-city">New York City</a><a href="/locations/san-francisco">San Francisco</a><a href="/industries">Industries</a><a href="/locations">Locations</a><a href="/funding">Funding</a><a href="/companies">All Startups</a></div>
@@ -580,7 +580,7 @@ function renderJobs(){
   var loadingEl = document.getElementById("loadingState");
   var emptyEl = document.getElementById("emptyState");
   if(snapshotLoading && !JOBS.length){
-    if(loadingEl) loadingEl.hidden = false;
+    if(loadingEl) loadingEl.hidden = !!document.querySelector("#jobList .ssr-job");
     if(emptyEl) emptyEl.hidden = true;
     document.getElementById("loadMoreBtn").style.display = "none";
     document.getElementById("resultCount").textContent = "";

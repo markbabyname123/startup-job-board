@@ -28,6 +28,7 @@ import { hubCandidates, planUnlock, applyRobots, renderStatePage, renderLegalPag
 import { metroMatches } from "./filters.js";
 import { cleanCompany, toSafeDesc } from "./jobld.js";
 import { isInternshipJob, isEntryLevelJob, isRemoteJob, openJobs } from "./filters.js";
+import { buildHomeFeatured, renderHome } from "./home.js";
 import { handleAlerts, runAlerts, buildAlertFeed, injectHomeLink, enabled as alertsEnabled, ALERT_CRON } from "./alerts.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120" };
@@ -332,6 +333,7 @@ async function writeHttpIndexes(env, snap, companyList, allForSitemap, opts = {}
   const pagesOnly = !!opts.pagesOnly;
   const et = snap.generatedAtEt || "";
   const snapJobs = snap.jobs || [];
+  try { await kvPut(env, "homeFeatured", { generatedAt: snap.generatedAt, jobs: buildHomeFeatured(snapJobs) }); } catch (e) { /* homepage falls back to static */ }
   const stats0 = (snap.totalOpen != null) ? { totalOpen: snap.totalOpen, totalCompanies: snap.totalCompanies || 0, totalRemote: snap.totalRemote || 0 } : catalogStats(allForSitemap);
   if (!pagesOnly) await kvPut(env, "siteMeta", siteMetaPayload(snap, stats0));
   if (!pagesOnly) {
@@ -499,6 +501,8 @@ function cacheRequest(url) {
   return new Request(SITE + u.pathname + (EDGE_CACHE_BUST[u.pathname] || ""), { method: "GET" });
 }
 const EDGE_CACHE_BUST = {
+  // Server-rendered homepage (Dec 12 2026).
+  "/": "?cv=20261212ssr",
   "/jobs/confidential/litigation-paralegal-plaintiff-side-beverly-hills-drv00001": "?cv=20261207manual",
   "/jobs/confidential/residential-real-estate-attorney-transactional-new-york-drv00002": "?cv=20261207manual",
   "/jobs/confidential/employment-law-attorney-plaintiff-side-los-angeles-drv00003": "?cv=20261207manual",
@@ -517,6 +521,20 @@ const EDGE_CACHE_BUST = {
   "/companies/confidential": "?cv=20261208drv6",
   "/sitemap-jobs-2.xml": "?cv=20261208drv6",
 };
+
+async function homeWithData(env, assetRes) {
+  const meta = await kvJsonCached(env, "siteMeta", null);
+  let hf = await kvJsonCached(env, "homeFeatured", null);
+  if (!hf || !hf.jobs || !hf.jobs.length) {
+    const snap = await kvJson(env, "snapshot", null);
+    if (snap && snap.jobs && snap.jobs.length) {
+      hf = { generatedAt: snap.generatedAt, jobs: buildHomeFeatured(snap.jobs) };
+      await kvPut(env, "homeFeatured", hf).catch(() => {});
+      memCache.set("homeFeatured", { exp: Date.now() + MEM_TTL_MS, val: hf });
+    }
+  }
+  return renderHome(assetRes, meta, (hf && hf.jobs) || []);
+}
 
 function canUseEdgeCache(request, path) {
   return request.method === "GET" && !path.startsWith("/alerts") && !path.startsWith("/api/") && path !== "/stats.json" && path !== "/snapshot.json" && path !== "/jobs.json";
@@ -1315,8 +1333,12 @@ export default {
           if (r) return r;
         }
         const assetRequest = request;
-        if ((path === "/" || path === "") && request.method === "GET" && alertsEnabled(env)) {
-          return injectHomeLink(await env.ASSETS.fetch(assetRequest));
+        if ((path === "/" || path === "") && request.method === "GET") {
+          let home = await env.ASSETS.fetch(assetRequest);
+          if (home.status === 200) {
+            try { home = await homeWithData(env, home); } catch (e) { console.log("home ssr " + String((e && e.message) || e).slice(0, 80).replace(/[^\w :.-]/g, "")); }
+          }
+          return alertsEnabled(env) ? injectHomeLink(home) : home;
         }
         return env.ASSETS.fetch(assetRequest);
       };
