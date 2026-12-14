@@ -24,7 +24,7 @@ import {
 import { renderBlogIndex, renderBlogPost } from "./blog.js";
 import { renderLocationsHub, renderLocationPage, renderLocationRolePage } from "./locations.js";
 import { similarJobs, METROS, BLOG_POSTS, openLandingJobs } from "./filters.js";
-import { hubCandidates, planUnlock, applyRobots, renderStatePage, renderLegalPage, stateCounts, legalJobs, longtailCandidates, renderLongtailPage, longtailLinks, LEVELS } from "./hubs.js";
+import { homeHubLinks, hubCandidates, planUnlock, applyRobots, renderStatePage, renderLegalPage, stateCounts, legalJobs, longtailCandidates, renderLongtailPage, longtailLinks, LEVELS } from "./hubs.js";
 import { metroMatches } from "./filters.js";
 import { cleanCompany, toSafeDesc } from "./jobld.js";
 import { isInternshipJob, isEntryLevelJob, isRemoteJob, openJobs } from "./filters.js";
@@ -117,7 +117,10 @@ async function kvJsonCached(env, key, fallback) {
 }
 
 // IndexNow key (public by design: it is also served at /<key>.txt).
-const INDEXNOW_KEY = "ce12c6853c97cca585607d7800fa3f53";
+// Dec 13 2026: Bing/api.indexnow.org answered 403 UserForbiddedToAccessSite for the first key, so pings use a
+// fresh key; the old key file stays served so earlier submissions remain verifiable.
+const INDEXNOW_KEY_OLD = "ce12c6853c97cca585607d7800fa3f53";
+const INDEXNOW_KEY = "83ed6f29f25130375ea32d74ad154d6d";
 
 async function pingIndexNow(urls) {
   if (!urls || !urls.length) return;
@@ -137,7 +140,9 @@ async function pingIndexNow(urls) {
 /** Gradual unlock of new indexable hub URLs (see hubs.js). One KV write when it changes. */
 async function hubPlan(env, landing) {
   const prev = await kvJson(env, "hubUnlock", null);
-  const plan = planUnlock(prev, hubCandidates(landing).concat(longtailCandidates(landing)), new Date());
+  const cands = hubCandidates(landing).concat(longtailCandidates(landing));
+  const plan = planUnlock(prev, cands, new Date());
+  plan.counts = new Map(cands.map((c) => [c.path, c.n]));
   if (!prev || plan.newly.length || prev.week !== plan.state.week) await kvPut(env, "hubUnlock", plan.state);
   if (plan.newly.length) {
     try { await pingIndexNow(plan.newly.map((p) => SITE + p)); } catch (e) { /* best effort */ }
@@ -462,7 +467,7 @@ async function writeHttpIndexes(env, snap, companyList, allForSitemap, opts = {}
   }
 }
 
-const PAGE_RENDER_VERSION = "2026-12-07-alerts-src";
+const PAGE_RENDER_VERSION = "2026-12-13-hub-titles";
 const RAW_TTL_S = 8 * 3600;
 const PARSE_ACC_CAP = 220;
 const PARSE_MAX_TICKS = 60;
@@ -489,6 +494,7 @@ async function ensureHttpIndexes(env) {
   const lastmod = (snap.generatedAt || "").slice(0, 10);
   const landing = openLandingJobs(cat.jobs || [], snap.jobs || []);
   const plan = await hubPlan(env, landing);
+  try { const hh = homeHubLinks(plan); if (hh) { await kvPut(env, "homeHubs", hh); memCache.delete("homeHubs"); } } catch (e) { /* best effort */ }
   await writeSitemaps(env, lastmod, cat.companies || [], cat.jobs || [], landing, plan);
   await writeHttpIndexes(env, snap, cat.companies || [], cat.jobs || [], { pagesOnly: true, plan });
   await env.BOARD.put("pageRenderVersion", PAGE_RENDER_VERSION);
@@ -503,7 +509,7 @@ function cacheRequest(url) {
 }
 const EDGE_CACHE_BUST = {
   // Server-rendered homepage (Dec 12 2026).
-  "/": "?cv=20261212ssr",
+  "/": "?cv=20261213hubs",
   "/jobs/confidential/litigation-paralegal-plaintiff-side-beverly-hills-drv00001": "?cv=20261207manual",
   "/jobs/confidential/residential-real-estate-attorney-transactional-new-york-drv00002": "?cv=20261207manual",
   "/jobs/confidential/employment-law-attorney-plaintiff-side-los-angeles-drv00003": "?cv=20261207manual",
@@ -534,7 +540,8 @@ async function homeWithData(env, assetRes) {
       memCache.set("homeFeatured", { exp: Date.now() + MEM_TTL_MS, val: hf });
     }
   }
-  return renderHome(assetRes, meta, (hf && hf.jobs) || []);
+  const hubs = await kvJsonCached(env, "homeHubs", null);
+  return renderHome(assetRes, meta, (hf && hf.jobs) || [], Date.now(), hubs);
 }
 
 function canUseEdgeCache(request, path) {
@@ -1294,8 +1301,8 @@ const __siteDefault = {
         return new Response(FUNNEL_JS, { status: 200, headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "public, max-age=300" } });
       }
       // Google Search Console account-level HTML file must be served at this exact URL (200, no .html rewrite).
-      if (path === "/" + INDEXNOW_KEY + ".txt") {
-        return new Response(INDEXNOW_KEY, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=86400" } });
+      if (path === "/" + INDEXNOW_KEY + ".txt" || path === "/" + INDEXNOW_KEY_OLD + ".txt") {
+        return new Response(path.slice(1, -4), { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=86400" } });
       }
       if (path === "/googlea5fec50d95725a24.html") {
         return new Response("google-site-verification: googlea5fec50d95725a24.html\n", {

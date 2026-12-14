@@ -277,19 +277,19 @@ export function renderRolePage(dept, jobs, generatedAtEt) {
     : "";
   const trail = [{name:"Home",path:"/"},{name:"Roles",path:"/roles"},{name:`${dept} jobs`,path:`/roles/${slug}`}];
   return layout({
-    title: `Startup ${dept.toLowerCase()} jobs in the USA — Startup Jobs USA`,
-    description: `Official USA startup ${dept.toLowerCase()} jobs, including remote-US roles and closed postings kept in the archive.`,
+    title: `Startup ${dept} Jobs in the USA: ${open.length.toLocaleString("en-US")} Open Roles (Remote & On-site) | Startup Jobs USA`,
+    description: `${open.length.toLocaleString("en-US")} open startup ${dept.toLowerCase()} jobs in the USA, remote and on-site, by city. Direct links to official company postings, updated daily. Free email alerts.`,
     path: `/roles/${slug}`,
     robots: thin ? "noindex,follow" : "index,follow",
     jsonLd: breadcrumbLd(trail),
     body: `${crumbsHtml(trail)}<h1>Startup ${htmlEscape(dept.toLowerCase())} jobs in the USA</h1>
-      <p class="lede">${open.length} open · ${closed.length} archived. Snapshot ${htmlEscape(generatedAtEt || "")}.</p>
+      <p class="lede"><strong>${open.length.toLocaleString("en-US")} open startup ${htmlEscape(dept.toLowerCase())} jobs</strong> from official company hiring boards, remote and on-site across the US (${closed.length.toLocaleString("en-US")} archived). Snapshot ${htmlEscape(generatedAtEt || "")}.</p>
       ${alertCta({ label: dept.toLowerCase(), dept })}
       ${sectorNote(dept)}
       ${hubFacts(open)}
       ${cityBlock}
       <h2>Open</h2>${open.length ? open.slice(0, 200).map(jobCard).join("") : "<p>No open roles in this category right now.</p>"}
-      <h2>Archived / closed</h2>${closed.length ? closed.slice(0, 200).map(jobCard).join("") : "<p>No archived roles in this category yet.</p>"}`,
+      <h2>Recently closed</h2>${closed.length ? closed.slice(0, 25).map(jobCard).join("") : "<p>No archived roles in this category yet.</p>"}`,
   });
 }
 

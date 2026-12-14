@@ -37,6 +37,22 @@ const METRO_STATE = {
   "salt-lake-city": "UT", detroit: "MI", pittsburgh: "PA", columbus: "OH", tampa: "FL", charlotte: "NC", "san-jose": "CA",
 };
 
+/** Search-friendly metro label for titles/H1s (keeps the metro name, adds the state or common short form). */
+const METRO_LABEL = {
+  "new-york-city": "NYC (New York City)", "washington-dc": "Washington, DC", "san-francisco": "San Francisco Bay Area",
+  dallas: "Dallas–Fort Worth, TX", raleigh: "Raleigh–Durham, NC", minneapolis: "Minneapolis–St. Paul, MN",
+  portland: "Portland, OR", columbus: "Columbus, OH", remote: "Remote (USA)",
+};
+export function metroLabel(m) {
+  if (!m) return "";
+  if (METRO_LABEL[m.slug]) return METRO_LABEL[m.slug];
+  const st = METRO_STATE[m.slug];
+  return st ? m.name + ", " + st : m.name;
+}
+/** State display name; New York is "New York State" so it does not compete with the NYC metro hub. */
+export function stateLabel(st) { return st && st.slug === "new-york" ? "New York State" : (st ? st.name : ""); }
+export const fmtN = (n) => Number(n || 0).toLocaleString("en-US");
+
 const CODE_RE = new RegExp(",\\s*(" + STATES.map((s) => s.code).join("|") + ")(?=$|[\\s,;)|/·\\-]|\\d)", "g");
 const NAME_RE = new RegExp("\\b(" + STATES.map((s) => s.name).join("|") + ")\\b", "gi");
 const BY_CODE = new Map(STATES.map((s) => [s.code, s]));
@@ -247,7 +263,7 @@ export function renderStatePage(slug, jobs, generatedAtEt) {
     return n ? `<a href="/roles/${s}">${htmlEscape(dept)}</a> (${n})` : "";
   }).filter(Boolean).join(" · ");
   const body = `${crumbsHtml(trail)}
-    <h1>Startup jobs in ${htmlEscape(st.name)}</h1>
+    <h1>Startup jobs in ${htmlEscape(stateLabel(st))}</h1>${st.slug === "new-york" ? '<p class="meta">Looking for New York City only? See <a href="/locations/new-york-city">startup jobs in NYC</a>.</p>' : ""}
     <p class="lede">${matches.length} open official startup role${matches.length === 1 ? "" : "s"} whose posted location is in ${htmlEscape(st.name)}. ${asOf(generatedAtEt)}</p>
     ${alertCta({ label: st.name, loc: st.name })}
     ${STATE_NOTES[st.code] ? `<p>${htmlEscape(STATE_NOTES[st.code])}</p>` : ""}
@@ -260,8 +276,8 @@ export function renderStatePage(slug, jobs, generatedAtEt) {
     ${matches.length ? matches.slice(0, 100).map(jobCard).join("") + (matches.length > 100 ? `<p class="meta">Showing 100 of ${matches.length}.</p>` : "") : `<div class="notice">No open roles currently list ${htmlEscape(st.name)}. Browse <a href="/locations">all locations</a> or <a href="/locations/remote">remote US jobs</a>.</div>`}
     <p class="meta">How we match: a role counts for ${htmlEscape(st.name)} when its official location names a city in the state, the state, or its postal code. Multi-site postings can count for several states. Remote-only roles are on the <a href="/locations/remote">remote page</a>. Apply links go to the employer's official posting.</p>`;
   return layout({
-    title: `Startup Jobs in ${st.name}: ${matches.length} Open Roles | Startup Jobs USA`,
-    description: `${matches.length} open startup jobs in ${st.name} from official company hiring boards, by city and role, updated daily. Free email alerts.`,
+    title: `Startup Jobs in ${stateLabel(st)}: ${fmtN(matches.length)} Open Roles (Hiring Now) | Startup Jobs USA`,
+    description: `${fmtN(matches.length)} open startup jobs in ${stateLabel(st)} at ${companies.length} startups, by city and role. Direct links to official company postings, updated daily. Free email alerts.`,
     path: `/locations/${st.slug}`,
     robots: thin ? "noindex,follow" : "index,follow",
     jsonLd: breadcrumbLd(trail),
@@ -487,4 +503,23 @@ export function longtailLinks(prefix, plan, labelFn) {
   if (!plan) return "";
   const kids = [...plan.indexable].filter((p) => p.startsWith(prefix + "/") && p.slice(prefix.length + 1).split("/").length === 1 && LEVELS[p.split("/").pop()]);
   return kids.length ? `<p class="meta">By level: ${kids.map((p) => `<a href="${p}">${htmlEscape(labelFn(LEVELS[p.split("/").pop()]))}</a>`).join(" · ")}</p>` : "";
+}
+
+/** Internal-link block for the homepage: only hubs that are indexable right now, biggest first. */
+export function homeHubLinks(plan) {
+  if (!plan || !plan.indexable || !plan.counts) return null;
+  const c = (p) => plan.counts.get(p) || 0;
+  const ok = (p) => plan.indexable.has(p);
+  const deptBySlug = Object.fromEntries(Object.entries(DEPT_SLUGS).map(([d, s]) => [s, d]));
+  const metros = METROS.filter((m) => ok("/locations/" + m.slug))
+    .map((m) => ({ p: "/locations/" + m.slug, l: m.slug === "remote" ? "Remote startup jobs (USA)" : "Startup jobs in " + metroLabel(m), n: c("/locations/" + m.slug) }))
+    .sort((a, b) => b.n - a.n);
+  const states = STATES.filter((s) => ok("/locations/" + s.slug))
+    .map((s) => ({ p: "/locations/" + s.slug, l: "Startup jobs in " + stateLabel(s), n: c("/locations/" + s.slug) }))
+    .sort((a, b) => b.n - a.n).slice(0, 30);
+  const combos = [...plan.indexable].map((p) => p.match(/^\/locations\/([^/]+)\/([^/]+)$/)).filter((m) => m && deptBySlug[m[2]])
+    .map((mm) => { const m = METROS.find((x) => x.slug === mm[1]); const d = deptBySlug[mm[2]]; return m ? { p: mm[0], l: m.slug === "remote" ? "Remote startup " + d.toLowerCase() + " jobs" : "Startup " + d.toLowerCase() + " jobs in " + m.name, n: c(mm[0]) } : null; })
+    .filter(Boolean).sort((a, b) => b.n - a.n).slice(0, 48);
+  const roles = Object.entries(DEPT_SLUGS).map(([d, s]) => ({ p: "/roles/" + s, l: "Startup " + d.toLowerCase() + " jobs" }));
+  return { metros, states, combos, roles };
 }

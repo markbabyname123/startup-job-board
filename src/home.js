@@ -47,7 +47,17 @@ export function featuredHtml(list, nowMs = Date.now()) {
 }
 
 /** Rewrites the static index.html asset with live numbers and listings. */
-export function renderHome(assetRes, meta, featured, nowMs = Date.now()) {
+/** Crawlable "browse by city / state / role" block: links only to hubs that are indexable right now. */
+export function hubLinksHtml(h) {
+  if (!h) return "";
+  const li = (x) => '<li style="margin:0"><a href="' + htmlEscape(x.p) + '" style="color:inherit;text-decoration:underline;text-underline-offset:3px">' + htmlEscape(x.l) + "</a>" + (x.n ? ' <span style="opacity:.7">(' + fmtN(x.n) + ")</span>" : "") + "</li>";
+  const grp = (title, list) => (list && list.length) ? '<h3 style="font-size:1em;margin:14px 0 6px">' + title + '</h3><ul style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 16px">' + list.map(li).join("") + "</ul>" : "";
+  const body = grp("Startup jobs by city", h.metros) + grp("Startup jobs by role", h.roles) + grp("Startup jobs by state", h.states) + grp("Popular searches: role + city", h.combos);
+  if (!body) return "";
+  return '<section class="hub-links" aria-labelledby="hub-links-h" style="max-width:1120px;margin:28px auto 0;padding:18px 16px 4px;border-top:1px solid rgba(127,127,127,.35);font:15px/1.6 system-ui,-apple-system,\'Segoe UI\',sans-serif;color:inherit"><h2 id="hub-links-h" style="font-size:1.15em;margin:0 0 4px;font-weight:700">Browse startup jobs by city, state and role</h2>' + body + '<p style="margin:12px 0 0"><a href="/locations" style="color:inherit;text-decoration:underline">All locations</a> · <a href="/roles" style="color:inherit;text-decoration:underline">All roles</a> · <a href="/companies" style="color:inherit;text-decoration:underline">All startups hiring</a></p></section>';
+}
+
+export function renderHome(assetRes, meta, featured, nowMs = Date.now(), hubs = null) {
   const n = fmtN(meta && meta.totalOpen), c = fmtN(meta && meta.totalCompanies), r = fmtN(meta && meta.totalRemote);
   const et = (meta && meta.generatedAtEt) || "";
   const day = et.split(" · ")[0] || "";
@@ -82,6 +92,8 @@ export function renderHome(assetRes, meta, featured, nowMs = Date.now()) {
       .on("#loadingState", { element(el) { el.setAttribute("hidden", ""); } })
       .on("#resultCount", setText("· Latest " + (featured || []).length + " of " + n + " open roles"));
   }
+  const hubHtml = hubLinksHtml(hubs);
+  if (hubHtml) rw = rw.on("section.related-tools", { element(el) { el.before(hubHtml, { html: true }); } });
   const headers = new Headers(assetRes.headers);
   headers.delete("etag"); headers.delete("content-length"); headers.delete("last-modified");
   headers.set("content-type", "text/html; charset=utf-8");

@@ -2,7 +2,7 @@ import { htmlEscape, DEPT_SLUGS } from "./board.js";
 import { layout, jobCard, breadcrumbLd, crumbsHtml, cityRoleLinks } from "./pages.js";
 import { asOf, companyCard, openJobs, groupCompanies } from "./content.js";
 import { METROS, countByMetro, jobsInMetro, findMetro, jobsInMetroDept, COMBO_MIN_OPEN } from "./filters.js";
-import { alertCta, hubFacts, metroNote, stateCounts, HUB_MIN_OPEN } from "./hubs.js";
+import { alertCta, hubFacts, metroNote, stateCounts, HUB_MIN_OPEN, metroLabel, fmtN } from "./hubs.js";
 
 export function renderLocationsHub(jobs, generatedAtEt) {
   const rows = countByMetro(jobs);
@@ -33,11 +33,11 @@ export function renderLocationPage(slug, jobs, generatedAtEt) {
   const companies = groupCompanies(matches);
   const isRemote = metro.slug === "remote";
   const title = isRemote
-    ? "Remote startup jobs in the USA — Startup Jobs USA"
-    : `Startup jobs in ${metro.name} — Startup Jobs USA`;
+    ? `Remote Startup Jobs (USA): ${fmtN(matches.length)} Open Roles, Work From Anywhere in the US | Startup Jobs USA`
+    : `Startup Jobs in ${metroLabel(metro)}: ${fmtN(matches.length)} Open Roles (Hiring Now) | Startup Jobs USA`;
   const description = isRemote
-    ? "Remote and remote-US official startup jobs for candidates in the United States, from employer boards and attributed feeds."
-    : `Official USA startup jobs in ${metro.name}, including roles that list this metro among several locations. Live list from Startup Jobs USA's snapshot.`;
+    ? `${fmtN(matches.length)} remote startup jobs open to US candidates at ${companies.length} startups: engineering, sales, marketing, product and more. Direct links to official postings, updated daily.`
+    : `${fmtN(matches.length)} open startup jobs in ${metroLabel(metro)} at ${companies.length} startups: engineering, sales, marketing, product and more. Direct links to official company postings, updated daily.`;
   const intro = isRemote
     ? `These roles are marked remote or have remote in the official location text, and they are already in our USA (or remote-US) set. Confirm work-authorization and time-zone limits on the official posting.`
     : `A role appears here when the official location text mentions ${htmlEscape(metro.name)} or a close alias (for example a nearby city we group with this metro). Postings that also say Remote can show up here and on the remote page.`;
@@ -51,8 +51,8 @@ export function renderLocationPage(slug, jobs, generatedAtEt) {
     {name: isRemote ? "Remote (US)" : metro.name, path: `/locations/${metro.slug}`},
   ];
   const body = `${crumbsHtml(trail)}
-    <h1>${isRemote ? "Remote startup jobs (USA)" : `Startup jobs in ${htmlEscape(metro.name)}`}</h1>
-    <p class="lede">${intro} ${asOf(generatedAtEt)}</p>
+    <h1>${isRemote ? "Remote startup jobs (USA)" : `Startup jobs in ${htmlEscape(metroLabel(metro))}`}</h1>
+    <p class="lede"><strong>${fmtN(matches.length)} open role${matches.length === 1 ? "" : "s"} at ${companies.length} startup${companies.length === 1 ? "" : "s"}${isRemote ? " hiring remotely in the US" : " hiring in " + htmlEscape(metroLabel(metro))}.</strong> ${intro} ${asOf(generatedAtEt)}</p>
     ${alertCta({ label: isRemote ? "remote US startup" : metro.name, loc: isRemote ? "" : metro.short || metro.name, remote: isRemote })}
     ${metroNote(metro.slug)}
     ${hubFacts(matches, { showDepts: true })}
@@ -79,14 +79,14 @@ export function renderLocationRolePage(metroSlug, roleSlug, jobs, generatedAtEt)
   const companies = groupCompanies(matches);
   const isRemote = metro.slug === "remote";
   const title = isRemote
-    ? `Remote startup ${dept.toLowerCase()} jobs in the USA — Startup Jobs USA`
-    : `Startup ${dept.toLowerCase()} jobs in ${metro.name} — Startup Jobs USA`;
+    ? `Remote Startup ${dept} Jobs (USA): ${fmtN(matches.length)} Open Roles | Startup Jobs USA`
+    : `Startup ${dept} Jobs in ${metroLabel(metro)}: ${fmtN(matches.length)} Open Roles | Startup Jobs USA`;
   const description = isRemote
-    ? `Remote and remote-US official startup ${dept.toLowerCase()} jobs for candidates in the United States.`
-    : `Official USA startup ${dept.toLowerCase()} jobs in ${metro.name}, from employer boards and attributed feeds.`;
+    ? `${fmtN(matches.length)} remote startup ${dept.toLowerCase()} jobs open to US candidates at ${companies.length} startups. Direct links to official postings, updated daily. Free email alerts.`
+    : `${fmtN(matches.length)} open startup ${dept.toLowerCase()} jobs in ${metroLabel(metro)} at ${companies.length} startups. Direct links to official company postings, updated daily. Free email alerts.`;
   const heading = isRemote
     ? `Remote startup ${dept.toLowerCase()} jobs in the USA`
-    : `Startup ${dept.toLowerCase()} jobs in ${metro.name}`;
+    : `Startup ${dept.toLowerCase()} jobs in ${metroLabel(metro)}`;
   const intro = isRemote
     ? `These ${dept.toLowerCase()} roles are marked remote or have remote in the official location text, and they are already in our USA (or remote-US) set. Confirm work-authorization and time-zone limits on the official posting.`
     : `A ${dept.toLowerCase()} role appears here when the official location text mentions ${htmlEscape(metro.name)} or a close alias. Postings that also say Remote can show up here and on the remote page.`;
@@ -99,7 +99,7 @@ export function renderLocationRolePage(metroSlug, roleSlug, jobs, generatedAtEt)
   const thin = matches.length < COMBO_MIN_OPEN;
   const body = `${crumbsHtml(trail)}
     <h1>${htmlEscape(heading)}</h1>
-    <p class="lede">${intro} ${asOf(generatedAtEt)}</p>
+    <p class="lede"><strong>${fmtN(matches.length)} open ${htmlEscape(dept.toLowerCase())} role${matches.length === 1 ? "" : "s"} at ${companies.length} startup${companies.length === 1 ? "" : "s"}.</strong> ${intro} ${asOf(generatedAtEt)}</p>
     ${alertCta({ label: isRemote ? `remote ${dept.toLowerCase()}` : `${metro.name} ${dept.toLowerCase()}`, dept, loc: isRemote ? "" : metro.short || metro.name, remote: isRemote })}
     ${hubFacts(matches)}
     <h2>Companies hiring</h2>
