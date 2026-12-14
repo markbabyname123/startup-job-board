@@ -456,6 +456,9 @@ async function writeHttpIndexes(env, snap, companyList, allForSitemap, opts = {}
   for (const [path, html] of Object.entries(pages)) {
     if (html) await kvPut(env, "page:" + path, html);
   }
+  // Mark this render version done once the core pages are stored, so a long-tail timeout
+  // does not make every request re-run the whole rebuild (KV write budget).
+  if (pagesOnly) await env.BOARD.put("pageRenderVersion", PAGE_RENDER_VERSION);
   // Long-tail hubs render last (heaviest step): if the waitUntil budget runs out here, the
   // role, state and core hub pages above are already written.
   // Similar-jobs pool for job pages, and long-tail role x city x level hubs.
