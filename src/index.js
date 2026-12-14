@@ -437,15 +437,6 @@ async function writeHttpIndexes(env, snap, companyList, allForSitemap, opts = {}
     const p = "/locations/" + st.slug;
     pages[p] = R(p, renderStatePage(st.slug, jobs, et));
   }
-  // Similar-jobs pool for job pages, and long-tail role x city x level hubs.
-  const metroMembers = new Map();
-  for (const m of METROS || []) metroMembers.set(m.slug, jobs.filter((j) => metroMatches(m, j)));
-  try { await kvPut(env, "simpool", buildSimPool(jobs, metroMembers)); } catch (e) { /* optional */ }
-  const lt = longtailCandidates(jobs, metroMembers).filter((c) => c.n >= 3);
-  for (const c of lt) {
-    const html = R(c.path, renderLongtailPage(c.path, jobs, et));
-    if (html) await env.BOARD.put("page:" + c.path, html, { expirationTtl: 4 * 86400 });
-  }
   // Parent hubs link to their indexable long-tail children.
   if (plan) {
     for (const [path, html] of Object.entries(pages)) {
@@ -464,6 +455,17 @@ async function writeHttpIndexes(env, snap, companyList, allForSitemap, opts = {}
   }
   for (const [path, html] of Object.entries(pages)) {
     if (html) await kvPut(env, "page:" + path, html);
+  }
+  // Long-tail hubs render last (heaviest step): if the waitUntil budget runs out here, the
+  // role, state and core hub pages above are already written.
+  // Similar-jobs pool for job pages, and long-tail role x city x level hubs.
+  const metroMembers = new Map();
+  for (const m of METROS || []) metroMembers.set(m.slug, jobs.filter((j) => metroMatches(m, j)));
+  try { await kvPut(env, "simpool", buildSimPool(jobs, metroMembers)); } catch (e) { /* optional */ }
+  const lt = longtailCandidates(jobs, metroMembers).filter((c) => c.n >= 3);
+  for (const c of lt) {
+    const html = R(c.path, renderLongtailPage(c.path, jobs, et));
+    if (html) await env.BOARD.put("page:" + c.path, html, { expirationTtl: 4 * 86400 });
   }
 }
 
