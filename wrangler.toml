@@ -30,7 +30,7 @@ database_id = "751c3d31-ee37-4ddd-a213-33428795aa93"
 
 [vars]
 # Sign-up reward layer (src/referral.js). "false" = rewards ON (enabled Dec 12, 2026 for the Tremendous payout test); "true" or unset hides them. Payouts always need manual approval.
-REWARDS_OFF = "false"
+REWARDS_OFF = "true"
 # Public form and homepage link are OFF until Daniel approves a sender (set to "1" to launch).
 ALERTS_ENABLED = "1"
 # "dryrun" writes would-be emails to D1 only. Switch to "resend" (or "brevo") once the provider secret is set.
